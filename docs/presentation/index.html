@@ -1,0 +1,1171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The hidden highways of sea ducks · network analysis</title>
+<!--
+  Research presentation built on the pitch-show template (slides only, no live app).
+  Layout of the deck shell after Alpine Descent's show.html (github.com/KTFish/alpine-descent, Apache-2.0).
+
+  ONE CLICK PER SLIDE. Each slide plays its whole animation on entry and settles; nothing waits for a click.
+  Keys: → Space PageDown Enter or click = next · ← PageUp Backspace or click the left quarter = back ·
+        Home/End · F full screen. Going back shows a slide's settled state at once.
+
+  Everything drawn on the map comes from data.js, written by build/make_data.py from the replication's
+  own tables (data/raw/duck_nodes.csv, data/processed/*.csv). Numbers in the text that are not computed
+  from data.js are quoted from the replication notebook and README (source given in a comment beside each).
+
+  EDIT: theme.css (colours, fonts) · the CONFIG block · the <section class="slide"> elements · SCENES in the script.
+-->
+<link rel="stylesheet" href="theme.css">
+<style>
+  :root { --ease:cubic-bezier(.23,1,.32,1); }
+  html, body { margin:0; height:100%; overflow:hidden; background:var(--mist-bg); font:15px/1.5 var(--body); font-weight:300;
+               -webkit-font-smoothing:antialiased; color:var(--ink); }
+  b, strong { font-weight:500; }
+
+  /* ---------- 1600x900 stage scaled to the window */
+  #deck { position:fixed; inset:0; background:var(--mist-bg); }
+  #deck:focus { outline:none; }
+  #stage { position:absolute; left:50%; top:50%; width:1600px; height:900px; transform-origin:center; overflow:hidden;
+           cursor:pointer; background:var(--midnight); }
+  #map { position:absolute; inset:0; width:1600px; height:900px; }
+
+  /* ---------- slides: transparent text layers over the one shared map */
+  .slide { position:absolute; inset:0; box-sizing:border-box; opacity:0; visibility:hidden; transition:opacity .45s ease, visibility 0s .45s; pointer-events:none; }
+  .slide.on { opacity:1; visibility:inherit; transition:opacity .45s ease; }
+
+  /* soft veil behind the text column, so text stays legible over land */
+  .slide.colv::before { content:""; position:absolute; inset:0 auto 0 0; width:760px;
+           background:linear-gradient(90deg, rgba(7,21,34,.93) 0, rgba(7,21,34,.86) 52%, rgba(7,21,34,0) 100%); }
+  .col { position:absolute; left:100px; top:92px; width:460px; }
+  .kicker { font:500 13px/1 var(--mono); letter-spacing:2.6px; text-transform:uppercase; color:var(--slate); margin:0 0 26px; }
+  .kicker i { font-style:normal; color:var(--amber); margin-right:12px; }
+  h2 { margin:0 0 26px; font:var(--head-weight) 44px/1.1 var(--head); letter-spacing:var(--head-track); color:var(--mist); }
+  h2 em, h1 em { font-style:italic; color:var(--amber); }
+  .col p { margin:0 0 16px; font-size:20px; line-height:1.5; color:var(--sub); }
+  .col p strong { color:var(--mist); }
+  .fig { font:400 64px/1 var(--head); color:var(--amber); font-variant-numeric:lining-nums tabular-nums; letter-spacing:-1px; }
+  .fig small { font:400 24px var(--head); color:var(--sub); letter-spacing:0; margin-left:6px; }
+  .figs { display:flex; gap:44px; margin:28px 0 22px; }
+  .figs > div > span { display:block; margin-top:8px; font:400 13px/1.35 var(--mono); letter-spacing:.4px; color:var(--slate); max-width:200px; }
+  .rule { height:1px; background:var(--rule); margin:22px 0; }
+  .tag { display:inline-block; font:500 11.5px/1 var(--mono); letter-spacing:1.6px; text-transform:uppercase; padding:6px 9px 5px;
+         border:1px solid currentColor; margin:0 8px 12px 0; }
+  .tag.paper { color:var(--glacier); } .tag.ext { color:var(--amber); } .tag.diff { color:var(--coral); }
+  .note, .col p.note { font:400 14px/1.55 var(--mono); color:var(--slate); }
+  .note b { color:var(--sub); font-weight:500; }
+  .legend { display:flex; flex-wrap:wrap; gap:8px 22px; font:400 14px/1.3 var(--mono); color:var(--sub); margin:6px 0 0; }
+  .legend span { display:inline-flex; align-items:center; gap:9px; }
+  .legend i { width:11px; height:11px; border-radius:50%; display:inline-block; }
+  .legend i.ring { background:transparent !important; border:1.5px solid var(--mist); width:9px; height:9px; }
+  .legend i.line { width:22px; height:2px; border-radius:0; }
+
+  /* timed reveal: [data-in="ms"] fades in that long after the slide is entered */
+  [data-in] { opacity:0; transform:translateY(10px); transition:opacity .8s var(--ease), transform .8s var(--ease); }
+  .slide.play [data-in] { opacity:1; transform:none; }
+  .slide.instant [data-in], .slide.instant [data-in] * { transition:none !important; }
+
+  /* ---------- title */
+  .slide.title .col { top:auto; bottom:118px; width:620px; }
+  .slide.title h1 { margin:0 0 22px; font:300 74px/1.02 var(--head); letter-spacing:-1.2px; color:var(--mist); }
+  .slide.title .lede { font-size:22px; line-height:1.45; color:var(--sub); max-width:560px; margin:0 0 30px; }
+  .slide.title .byline { font:400 14px/1.6 var(--mono); color:var(--slate); letter-spacing:.3px; }
+  .slide.title.colv::before { width:900px; background:linear-gradient(90deg, rgba(7,21,34,.85) 0, rgba(7,21,34,.55) 55%, rgba(7,21,34,0) 100%); }
+
+  /* ---------- bird: stop ticker */
+  .ticker { font:400 15px/1.55 var(--mono); color:var(--sub); min-height:50px; }
+  .ticker b { color:var(--amber); font-weight:500; }
+
+  /* ---------- species panels */
+  .slide.species .col { width:1400px; }
+  .slide.species h2 { max-width:1100px; }
+  .slide.species .lead { max-width:1000px; }
+  .pcap { position:absolute; top:706px; width:440px; }
+  .pcap h3 { margin:0 0 6px; font:400 26px/1.15 var(--head); color:var(--mist); }
+  .pcap h3 i { font-size:17px; color:var(--slate); margin-left:8px; }
+  .pcap h3 .duck { width:40px; height:36px; margin:-8px 8px 0 0; }
+  .pcap .fig { font-size:40px; } .pcap .fig small { font-size:17px; }
+  .pcap p { margin:6px 0 0; font:400 14px/1.45 var(--mono); color:var(--slate); }
+
+  /* ---------- small SVG charts in the text column */
+  svg.chart { display:block; overflow:visible; }
+  svg.chart text { font:400 13px var(--mono); fill:var(--slate); }
+  svg.chart .lab { fill:var(--sub); }
+  svg.chart .hi { fill:var(--amber); }
+  svg.chart .ax { stroke:var(--rule); stroke-width:1; }
+  .draw { stroke-dasharray:var(--len); stroke-dashoffset:var(--len); }
+  .slide.play .draw { transition:stroke-dashoffset var(--dur, 1.6s) cubic-bezier(.45,0,.25,1) var(--del, 0s); stroke-dashoffset:0; }
+  .slide.instant .draw { transition:none !important; }
+  .pop { opacity:0; transition:opacity .6s ease var(--del, 0s); }
+  .slide.play .pop { opacity:1; }
+  .slide.instant .pop { transition:none; }
+
+  /* ---------- scorecard */
+  .slide.score .col { width:1140px; top:84px; }
+  table.sc { border-collapse:collapse; width:1240px; margin-top:8px; }
+  table.sc th { font:500 12px/1 var(--mono); letter-spacing:1.8px; text-transform:uppercase; color:var(--slate); text-align:left;
+                padding:0 18px 12px 0; border-bottom:1px solid var(--rule); }
+  table.sc td { font-size:19px; line-height:1.3; padding:13px 18px 13px 0; border-bottom:1px solid var(--rule); color:var(--sub); vertical-align:top; }
+  table.sc td:first-child { color:var(--mist); width:390px; }
+  table.sc td.num { font:400 18px/1.3 var(--mono); }
+  table.sc td.st { font:500 12.5px/1.6 var(--mono); letter-spacing:1.4px; text-transform:uppercase; white-space:nowrap; }
+  .ok { color:var(--glacier); } .approx { color:var(--amber); } .part { color:var(--coral); }
+
+  /* ---------- finale */
+  .slide.finale .col { top:auto; bottom:100px; width:520px; }
+  .slide.finale ol { margin:0 0 22px; padding:0; list-style:none; counter-reset:k; }
+  .slide.finale li { counter-increment:k; position:relative; padding-left:44px; margin:0 0 16px; font-size:19px; line-height:1.45; color:var(--sub); }
+  .slide.finale li::before { content:counter(k); position:absolute; left:0; top:-1px; font:400 26px/1 var(--head); color:var(--amber); }
+  .slide.finale li strong { color:var(--mist); }
+  .cite { font:400 12.5px/1.6 var(--mono); color:var(--slate); }
+
+  /* ---------- chrome: chapter, progress, counter (one for the whole deck) */
+  #chrome { position:absolute; left:100px; right:100px; bottom:34px; height:20px; z-index:5; pointer-events:none;
+            font:500 12px/1 var(--mono); letter-spacing:2px; text-transform:uppercase; color:var(--slate); }
+  #chapter { position:absolute; left:0; bottom:12px; transition:opacity .4s ease; }
+  #count { position:absolute; right:0; bottom:12px; font-variant-numeric:tabular-nums; letter-spacing:1px; }
+  #bar { position:absolute; left:0; right:0; bottom:0; height:2px; display:flex; gap:6px; }
+  #bar i { flex:1; background:rgba(129,153,165,.22); transition:background .5s ease; }
+  #bar i.past { background:rgba(129,153,165,.6); }
+  #bar i.cur { background:var(--amber); }
+  #bar i.gap { flex:0 0 10px; background:none; }
+  #srcline { position:absolute; right:100px; top:40px; z-index:5; font:400 12px/1 var(--mono); letter-spacing:.5px; color:var(--slate);
+             opacity:.85; pointer-events:none; text-align:right; }
+
+  /* ---------- species heads (one drawing per species, used wherever a species is named) */
+  .duck { display:inline-block; width:46px; height:41px; fill:var(--mist); vertical-align:middle; overflow:visible; }
+  .ducks { display:flex; gap:20px; align-items:flex-end; }
+  .ducks figure { margin:0; text-align:left; }
+  .ducks figcaption { margin-top:8px; font:400 11.5px/1.3 var(--mono); letter-spacing:.6px; color:var(--slate); }
+  .slide.title .ducks { margin:0 0 30px; } .slide.title .ducks .duck { width:62px; height:55px; }
+
+  /* ---------- graphic number treatments (replace most count-ups) */
+  .grow { transform:scaleX(0); transform-origin:left center; transform-box:fill-box;
+          transition:transform var(--dur, .9s) cubic-bezier(.45,0,.25,1) var(--del, 0s); }
+  .slide.play .grow { transform:none; }
+  .wipe { clip-path:inset(0 100% 0 0); transition:clip-path var(--dur, 2s) linear var(--del, 0s); }
+  .slide.play .wipe { clip-path:inset(0 0 0 0); }
+  .slide.instant .grow, .slide.instant .wipe { transition:none !important; }
+  .flow { display:flex; align-items:baseline; gap:18px; margin:26px 0 20px; }
+  .flow .fig.from { color:var(--slate); font-size:44px; }
+  .flow .to-arrow { font:300 30px/1 var(--head); color:var(--slate); }
+  .flow span.u { display:block; margin-top:8px; font:400 13px/1.35 var(--mono); color:var(--slate); }
+  .seg { position:relative; height:12px; display:flex; gap:2px; margin:74px 0 44px; width:460px; }
+  .seg > div { position:relative; height:12px; }
+  .seg b { position:absolute; left:0; bottom:20px; white-space:nowrap; font:400 30px/1 var(--head); color:var(--mist); }
+  .seg b small { font:400 12.5px var(--mono); color:var(--slate); margin-left:7px; letter-spacing:.3px; }
+  .seg .sub { position:absolute; left:0; top:20px; white-space:nowrap; font:400 12.5px var(--mono); color:var(--slate); }
+  .cap, .col p.cap { font:400 14px/1.5 var(--mono); color:var(--slate); margin:8px 0 0; }
+  .cap b { color:var(--mist); font-weight:500; }
+
+  /* ---------- full-screen statement */
+  .slide.statement .stmt { position:absolute; left:100px; top:230px; width:1180px; }
+  .slide.statement .stmt p.big { margin:0 0 44px; font:300 56px/1.16 var(--head); letter-spacing:-.6px; color:var(--mist); }
+  .slide.statement .stmt p.big em { font-style:italic; color:var(--amber); }
+  .slide.statement .qs { display:flex; gap:56px; font:400 19px/1.45 var(--body); color:var(--sub); }
+  .slide.statement .qs div { max-width:300px; }
+  .slide.statement .qs i { display:block; font:500 12px/1 var(--mono); font-style:normal; letter-spacing:2px; color:var(--slate); margin-bottom:12px; }
+  .slide.statement .qs .duck { width:30px; height:27px; margin-right:4px; }
+
+  /* ---------- replication check */
+  .slide.check .col { width:1300px; top:84px; }
+  .slide.check .verdict { max-width:1080px; font-size:21px; line-height:1.5; color:var(--sub); margin:0; }
+  .slide.check .verdict strong { color:var(--mist); }
+  .rows { position:absolute; left:100px; top:330px; width:1400px; }
+  .rows .hd, .rows .r { display:grid; grid-template-columns:400px 400px 330px 270px; align-items:center; }
+  .rows .hd { font:500 11.5px/1 var(--mono); letter-spacing:1.8px; text-transform:uppercase; color:var(--slate); padding-bottom:12px; border-bottom:1px solid var(--rule); }
+  .rows .hd span.k { text-transform:none; letter-spacing:.3px; font-weight:400; }
+  .rows .r { min-height:66px; border-bottom:1px solid var(--rule); }
+  .rows .r > div:first-child { font-size:18.5px; line-height:1.3; color:var(--mist); padding-right:24px; }
+  .rows .r .v { font:400 14px/1.5 var(--mono); color:var(--sub); padding-left:24px; }
+  .rows .r .v .duck { width:19px; height:17px; margin:-3px 3px 0 0; }
+  .rows .r .s { font:500 12px/1.4 var(--mono); letter-spacing:1.3px; text-transform:uppercase; }
+  .rows svg text { font:400 11px var(--mono); fill:var(--slate); }
+  .rows svg .ax { stroke:rgba(129,153,165,.4); stroke-width:1; }
+
+  /* ---------- thank you */
+  .slide.thanks .col { top:auto; bottom:118px; width:900px; }
+  .slide.thanks .ducks { margin:0 0 40px; gap:34px; } .slide.thanks .ducks .duck { width:88px; height:78px; }
+  .slide.thanks h1 { margin:0 0 10px; font:300 82px/1 var(--head); letter-spacing:-1.2px; color:var(--mist); }
+  .slide.thanks .q { margin:0 0 40px; font:italic 300 30px/1.2 var(--head); color:var(--sub); }
+  .slide.thanks .byline { font:400 13px/1.7 var(--mono); color:var(--slate); letter-spacing:.3px; }
+  .slide.thanks.colv::before { width:980px; background:linear-gradient(90deg, rgba(7,21,34,.86) 0, rgba(7,21,34,.6) 55%, rgba(7,21,34,0) 100%); }
+
+  @media (prefers-reduced-motion: reduce) { .slide, [data-in], .draw, .pop, .grow, .wipe { transition:none !important; } }
+</style>
+</head>
+<body class="slides">
+<!-- Species heads: drawn for this deck after the convention of the paper's Fig. 1 (black head, pale field marks), not copied.
+     Black scoter: rounded head, swollen bill knob · Surf scoter: sloping wedge of head and bill, nape patch ·
+     White-winged scoter: sloping forehead, small knob, comma-shaped eye patch. Pale marks are cut out (evenodd). -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="duck-0" viewBox="18 8 92 82"><path fill-rule="evenodd" d="M24,88 C26,78 29,68 30,60 C24,54 22,44 24,34 C27,21 38,13 50,13 C62,13 70,21 71,30 C73,22 83,22 87,31 C90,37 96,43 103,47 C105,48 105,50.5 103,51 C94,53 85,54 76,56 C67,57 61,62 59,69 C59,76 61,82 64,88 Z M73.5,31 C75,26.5 81,26 84.5,31 C86.5,34.5 90,38 95,41 C88,42.5 80,42 76,40 C73.5,38.5 72.8,34.5 73.5,31 Z"/></symbol>
+  <symbol id="duck-1" viewBox="18 8 92 82"><path fill-rule="evenodd" d="M24,88 C26,78 29,68 30,60 C24,54 22,44 24,34 C27,22 36,15 47,14 C57,13 64,17 70,23 C79,31 90,37 100,43 C105,46 109,50 112,54 C110,56 105,56 100,56 C91,56 83,58 76,60 C67,62 61,66 59,72 C59,78 61,83 64,88 Z M30,38 C33,31 40,33 40.5,41 C41,49 38,57 34,60 C30.5,61 29,56 29,50 C29,45 29,41 30,38 Z"/></symbol>
+  <symbol id="duck-2" viewBox="18 8 92 82"><path fill-rule="evenodd" d="M24,88 C26,78 29,68 30,60 C24,54 22,44 24,34 C27,21 38,14 50,14 C61,14 68,20 73,28 C76,32 79,34 82,34 C85,34 88,37 90,40 C95,45 102,48 109,51 C110,53 108,54 106,54 C96,55 86,56 77,58 C67,60 61,64 59,70 C59,77 61,82 64,88 Z M52,28 C56,25 61,27 61,31 C61,35 57,37 54,36 C51,38 47,38 44,36 C48,35 50,33 52,28 Z"/></symbol>
+</defs></svg>
+<div id="deck" tabindex="-1">
+  <div id="stage">
+    <canvas id="map" aria-label="Map of the sea duck movement network"></canvas>
+
+    <!-- ===================== I · THE OCEAN ===================== -->
+    <section class="slide title colv" data-scene="title" data-chapter="I · The ocean"
+             data-src="Natural Earth 1:50m · NAD83 / Conus Albers (EPSG:5070), as in the original R code">
+      <div class="col">
+        <div class="ducks" aria-label="Black, surf and white-winged scoter">
+          <figure data-in="2900"><svg class="duck"><use href="#duck-0"/></svg><figcaption>Black scoter</figcaption></figure>
+          <figure data-in="3150"><svg class="duck"><use href="#duck-1"/></svg><figcaption>Surf scoter</figcaption></figure>
+          <figure data-in="3400"><svg class="duck"><use href="#duck-2"/></svg><figcaption>White-winged scoter</figcaption></figure>
+        </div>
+        <div class="kicker" data-in="300"><i>Network Science</i>University of Konstanz</div>
+        <h1 data-in="900">The hidden highways<br>of <em>sea ducks</em></h1>
+        <p class="lede" data-in="1700">Every faint point is a place where a satellite-tracked scoter stopped. Linked together, they form a continental network that the map alone does not show.</p>
+        <div class="byline" data-in="2600">A Python replication and extension of Lamb et al. (2024),<br>
+          “Evaluating conservation units using network analysis: a sea duck case study”, <i>Front Ecol Environ</i> 22(3): e2648<br>
+          Bhuvanesh Wadhwani</div>
+      </div>
+    </section>
+
+    <!-- ===================== II · THE SEA DUCKS ===================== -->
+    <section class="slide colv" data-scene="bird" data-chapter="II · The sea ducks"
+             data-src="duck_nodes.csv · bird 39768 · lines are great circles between residency centroids">
+      <div class="col">
+        <div class="kicker" data-in="200"><i>02</i>One bird</div>
+        <h2 data-in="400">A white-winged scoter, <em>captured in Quebec</em></h2>
+        <p data-in="900">The telemetry was processed by a state-space model into <strong>residency periods</strong>: places where a bird stayed for a while. Each stop below is one of them, connected in time order.</p>
+        <div class="ticker" id="ticker" data-in="1300">&nbsp;</div>
+        <div class="figs" data-in="1500">
+          <div><div class="fig" id="bStops">0</div><span>residency periods</span></div>
+          <div><div class="fig" id="bNodes">0</div><span>distinct network nodes</span></div>
+        </div>
+        <p class="note" data-in="1700" id="bNote">&nbsp;</p>
+      </div>
+    </section>
+
+    <section class="slide colv" data-scene="birds" data-chapter="II · The sea ducks"
+             data-src="duck_nodes.csv (Lamb et al. 2024, Zenodo 10.5281/zenodo.10137095), CC-BY-4.0">
+      <div class="col">
+        <div class="kicker" data-in="200"><i>03</i>Three species, two oceans</div>
+        <h2 data-in="400"><span id="nBirds">476</span> scoters, <em id="yrCount">1999</em></h2>
+        <p data-in="900">Black, surf and white-winged scoters were tagged on Atlantic and Pacific wintering and staging areas. Each point is one residency period, shown in the order the birds arrived there.</p>
+        <div class="figs" data-in="1200">
+          <div><div class="fig" id="nRes" data-count="3611" data-delay="1200" data-dur="6000">0</div><span>residency periods</span></div>
+        </div>
+        <div class="legend" data-in="1400" id="spLegend"></div>
+        <div class="rule" data-in="1400"></div>
+        <p class="note" data-in="1600">Satellite telemetry from 1999 to 2019. The raw tracks are not public. The published table of residency centroids is where the paper's R script, and this replication, start.</p>
+      </div>
+    </section>
+
+    <!-- ===================== III · MOVEMENT NETWORKS ===================== -->
+    <section class="slide colv" data-scene="nodes" data-chapter="III · From movements to a network"
+             data-src="Nodes: NbClust clusters of the residency centroids (column “to”) · node weight Σ wt_ew">
+      <div class="col">
+        <div class="kicker" data-in="200"><i>04</i>Nodes</div>
+        <h2 data-in="400">From points <em>to places</em></h2>
+        <p data-in="900">The authors clustered all residency centroids into habitat areas. Each cluster becomes a <strong>node</strong>, placed at the mean of its centroids.</p>
+        <div class="flow">
+          <div data-in="1000"><div class="fig from">3,611</div><span class="u">residency periods</span></div>
+          <div class="to-arrow" data-in="1900">→</div>
+          <div data-in="2300"><div class="fig">88</div><span class="u">nodes</span></div>
+        </div>
+        <p data-in="1900">Circle area is the <strong>node weight</strong>: the number of residencies, re-weighted so that the Atlantic and Pacific samples count equally (wt_ew).</p>
+      </div>
+    </section>
+
+    <section class="slide colv" data-scene="edges" data-chapter="III · From movements to a network"
+             data-src="Edges: Σ wt_ew over consecutive residencies (from → to) · 78 self-loops kept in node weight only">
+      <div class="col">
+        <div class="kicker" data-in="200"><i>05</i>Edges</div>
+        <h2 data-in="400">From journeys <em>to links</em></h2>
+        <p data-in="900">Every move between two consecutive residency periods is a <strong>directed edge</strong>. Its weight is the number of such moves, with the same coast weighting. Weak links appear first and the heaviest last.</p>
+        <div class="figs" data-in="300" style="margin:24px 0 18px">
+          <div><div class="fig">1,251</div><span>directed, weighted edges between 88 nodes</span></div>
+        </div>
+        <div class="wipe" id="wWipe"><svg class="chart" id="wArea" width="460" height="104"></svg></div>
+        <p class="cap" data-in="4900" id="wCap">&nbsp;</p>
+        <div class="rule" data-in="5100"></div>
+        <p class="note" data-in="5200">The profile ranks all 1,251 edges by weight and fills in the same order as the map. Lines follow great circles, as in the paper's maps.</p>
+      </div>
+    </section>
+
+    <section class="slide colv" data-scene="topology" data-chapter="III · From movements to a network"
+             data-src="Force-directed layout (Fruchterman–Reingold, log edge weights), rotated to match the map · geography removed">
+      <div class="col">
+        <div class="kicker" data-in="200"><i>06</i>Topology</div>
+        <h2 data-in="400">Remove the map, and <em>two networks</em> appear</h2>
+        <p data-in="900">Here nodes are placed only by how strongly they are connected. Atlantic and Pacific scoters form two dense groups that touch at a few interior sites.</p>
+        <div class="seg" id="useBar" data-in="1100"></div>
+        <div class="rule" data-in="1700"></div>
+        <p class="note" data-in="1800"><span class="tag paper">Paper · reproduced</span><br>44 / 30 / 14 here, 44 / 29 / 15 in the paper.</p>
+      </div>
+    </section>
+
+    <!-- ===================== IV · DISCOVERIES ===================== -->
+    <section class="slide statement" data-scene="statement" data-chapter="IV · Discoveries"
+             data-src="The network folds back onto the map: same nodes, same edges, geographic positions">
+      <div class="stmt">
+        <div class="kicker" data-in="300"><i>IV</i>Discoveries</div>
+        <p class="big" data-in="900">A map shows <em>where</em> the birds are.<br>A network shows how places <em>depend on each other</em>.</p>
+        <div class="qs">
+          <div data-in="2600"><i>08</i><svg class="duck"><use href="#duck-0"/></svg><svg class="duck"><use href="#duck-1"/></svg><svg class="duck"><use href="#duck-2"/></svg><br>Do the three species share one network?</div>
+          <div data-in="2900"><i>09 – 10</i>Which sites hold it together, and which are bridges?</div>
+          <div data-in="3200"><i>11 – 13</i>Where does it divide, and how fragile is it?</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide species" data-scene="species" data-chapter="IV · Discoveries"
+             data-src="Species networks: duck_nodes.csv filtered by species · colours: which coast's birds use the node">
+      <div class="col">
+        <div class="kicker" data-in="200"><i>08</i>Three species, three structures</div>
+        <h2 data-in="400">How much do Atlantic and Pacific birds <em>share</em>?</h2>
+      </div>
+      <div class="pcap" style="left:70px" data-in="1100">
+        <h3><svg class="duck"><use href="#duck-0"/></svg> Black scoter <i>Melanitta americana</i></h3>
+        <div class="fig"><span id="ov0">0</span><small>shared nodes</small></div>
+        <p>Two disjoint populations · 2 modules, Q = 0.497 (paper 0.51)</p>
+      </div>
+      <div class="pcap" style="left:580px" data-in="1800">
+        <h3><svg class="duck"><use href="#duck-1"/></svg> Surf scoter <i>M. perspicillata</i></h3>
+        <div class="fig"><span id="ov1">5</span><small>shared nodes</small></div>
+        <p>2 modules, Q = 0.489 (paper 0.49) · boundary at about 105°W</p>
+      </div>
+      <div class="pcap" style="left:1090px" data-in="2500">
+        <h3><svg class="duck"><use href="#duck-2"/></svg> White-winged scoter <i>M. deglandi</i></h3>
+        <div class="fig"><span id="ov2">10</span><small>shared nodes</small></div>
+        <p>3 modules, Q = 0.541 (paper 0.53) · boundary at about 113°W</p>
+      </div>
+      <div class="legend" style="position:absolute;left:1000px;top:196px" data-in="900">
+        <span><i style="background:var(--glacier)"></i>Atlantic birds</span>
+        <span><i style="background:var(--coral)"></i>Pacific birds</span>
+        <span><i style="background:var(--mist)"></i>both</span>
+      </div>
+    </section>
+
+    <section class="slide colv" data-scene="dpc" data-chapter="IV · Discoveries"
+             data-src="dPC: Conefor 2.6 probability of connectivity, re-implemented (max-product paths, p = w / Σw)">
+      <div class="col">
+        <div class="kicker" data-in="200"><i>09</i>Node importance · connectivity</div>
+        <h2 data-in="400">Which sites hold the network <em>together</em>?</h2>
+        <p data-in="900"><strong>dPC</strong> is the percentage of the network's probability of connectivity that would be lost without the node. Circle area shows dPC.</p>
+        <svg class="chart" id="dScatter" width="460" height="226" data-in="1100"></svg>
+        <p data-in="3600" id="dText" style="margin-top:14px">&nbsp;</p>
+        <p class="note" data-in="2400"><span class="tag paper">Paper · reproduced in pattern</span><br>The top node is in south-west Alaska, as in the paper. The maximum (16.1) is above the paper's scale (≈ 10–12.5). Conefor's outputs were never archived.</p>
+      </div>
+    </section>
+
+    <section class="slide colv" data-scene="between" data-chapter="IV · Discoveries"
+             data-src="Betweenness: tnet weighted betweenness, distance 1/w^0.5 (α = 0.5), directed">
+      <div class="col">
+        <div class="kicker" data-in="200"><i>10</i>Node importance · bridges</div>
+        <h2 data-in="400">The busiest sites are not <em>the bridges</em></h2>
+        <p data-in="900"><strong>Betweenness</strong> counts how many shortest paths through the network pass through a node. It finds stepping stones that a map of bird density would underrate.</p>
+        <svg class="chart" id="slope" width="460" height="250" data-in="1200"></svg>
+        <p data-in="3200" id="gslText">&nbsp;</p>
+      </div>
+    </section>
+
+    <section class="slide colv" data-scene="modules" data-chapter="IV · Discoveries"
+             data-src="Label propagation on the undirected weighted network · 1,000 seeded runs · most frequent partition">
+      <div class="col">
+        <div class="kicker" data-in="200"><i>11</i>Communities</div>
+        <h2 data-in="400">The network <em>divides itself</em></h2>
+        <p data-in="900">Community detection groups nodes that birds move between much more than they move elsewhere. The groups are found from movements alone; geography is never an input.</p>
+        <div data-in="600"><svg class="chart" id="modBar" width="460" height="74"></svg></div>
+        <div data-in="3300" style="margin-top:12px"><svg class="chart" id="qStrip" width="460" height="78"></svg></div>
+        <p class="note" data-in="4300" style="margin-top:14px"><span class="tag paper">Paper · partly reproduced</span><br>3 modules here, 4 in the paper. The modularity optimum (Leiden) also gives 4, but splits the east, not the west.</p>
+      </div>
+    </section>
+
+    <section class="slide colv" data-scene="flyways" data-chapter="IV · Discoveries"
+             data-src="Flyways: approximate, by state/province membership (USFWS / CWS) · ARI = adjusted Rand index">
+      <div class="col">
+        <div class="kicker" data-in="200"><i>12</i>Management units</div>
+        <h2 data-in="400">Birds do not follow <em>the flyways</em></h2>
+        <p data-in="900">Waterfowl are managed in four administrative <strong>flyways</strong>, shown as dashed lines. The modules cut across them.</p>
+        <p class="note" data-in="1500"><span class="tag paper">Paper</span><br>Modules “did not correspond to traditional management flyways” (Lamb et al. 2024).</p>
+        <div data-in="2600" style="margin:18px 0 6px"><svg class="chart" id="ariBars" width="460" height="138"></svg></div>
+        <p class="note" data-in="4200"><span class="tag ext">Extension</span><br>The eastern module spans the Atlantic and Mississippi flyways (plus one Central-flyway node). The Pacific–interior module spans the Pacific and Central flyways.</p>
+      </div>
+    </section>
+
+    <section class="slide colv" data-scene="robust" data-chapter="IV · Discoveries"
+             data-src="Remaining PC after removing nodes in descending dPC order · betweenness order · median of 100 random orders">
+      <div class="col">
+        <div class="kicker" data-in="200"><i>13</i>Robustness · extension</div>
+        <h2 data-in="400">Ten sites carry <em>half</em> the connectivity</h2>
+        <p data-in="900">Sites are removed one at a time in order of importance, and the remaining probability of connectivity (PC) is recalculated after each.</p>
+        <div class="figs" data-in="1100">
+          <div><div class="fig" id="pcLeft">100%</div><span>of PC remains</span></div>
+        </div>
+        <svg class="chart" id="rob" width="460" height="200" data-in="1100"></svg>
+        <p class="note" data-in="7600" style="margin-top:14px">The network never breaks apart: the remaining sites stay connected. The risk is <b>lost capacity</b> at heavily used sites, not one bottleneck. East and west are linked by 14 shared nodes in parallel.</p>
+      </div>
+    </section>
+
+    <!-- ===================== V · REPLICATION ===================== -->
+    <section class="slide check" data-scene="score" data-chapter="V · Replication"
+             data-src="Paper values: Lamb et al. 2024 text and figures · replication: data/processed/paper_vs_replication.csv">
+      <div class="col">
+        <div class="kicker" data-in="200"><i>14</i>Replication check</div>
+        <h2 data-in="400">Does the analysis <em>hold</em>?</h2>
+        <p class="verdict" data-in="900"><strong>In its structure, yes.</strong> From the published movement table and R script, the same network, the same east–west division and the same species modules come back. Two things differ: the number of multispecies modules, and the scale of two centrality measures.</p>
+      </div>
+      <div class="rows" id="checkRows"></div>
+    </section>
+
+    <!-- ===================== VI · BACK TO THE MAP ===================== -->
+    <section class="slide finale colv" data-scene="finale" data-chapter="VI · Back to the map"
+             data-src="Important = top-quartile dPC or betweenness within a species' own network (extension, §6.4) · heads: species for which the site is important">
+      <div class="col">
+        <div class="kicker" data-in="200"><i>15</i>Conservation</div>
+        <h2 data-in="400">Conserve the <em>connections</em>, not only the sites</h2>
+        <ol>
+          <li data-in="1600"><strong>Multispecies hotspots</strong> <span class="legend" style="display:inline-flex;margin:0 0 0 6px"><span><i style="background:var(--amber)"></i></span></span><br>coastal staging and wintering complexes important for two or three species.</li>
+          <li data-in="2600"><strong>Species-critical sites</strong> <span class="legend" style="display:inline-flex;margin:0 0 0 6px"><span><i style="background:var(--glacier)"></i></span></span><br>important for one species only, many of them inland breeding lakes that a multispecies ranking would miss.</li>
+          <li data-in="3600"><strong>The interior overlap zone</strong> <span class="legend" style="display:inline-flex;margin:0 0 0 6px"><span><i class="ring"></i></span></span><br>the only places where Atlantic and Pacific scoters meet.</li>
+        </ol>
+        <p class="note" data-in="4400"><span class="tag paper">Paper</span>units defined by movement, not by flyways<br><span class="tag ext">Extension</span>the three site classes and their criteria</p>
+      </div>
+    </section>
+
+    <section class="slide thanks colv" data-scene="thanks" data-chapter="VI · Back to the map"
+             data-src="All 88 nodes and 1,251 edges of the multispecies network · Natural Earth 1:50m · EPSG:5070">
+      <div class="col">
+        <div class="ducks" aria-label="Black, surf and white-winged scoter">
+          <figure data-in="1400"><svg class="duck"><use href="#duck-0"/></svg><figcaption>Black scoter</figcaption></figure>
+          <figure data-in="1650"><svg class="duck"><use href="#duck-1"/></svg><figcaption>Surf scoter</figcaption></figure>
+          <figure data-in="1900"><svg class="duck"><use href="#duck-2"/></svg><figcaption>White-winged scoter</figcaption></figure>
+        </div>
+        <h1 data-in="600">Thank you</h1>
+        <p class="q" data-in="1000">Questions &amp; discussion</p>
+        <div class="byline" data-in="2400">Lamb JS, Cooper-Mullin C, Gilliland SG, et al. (2024). Evaluating conservation units<br>
+          using network analysis: a sea duck case study. <i>Front Ecol Environ</i> 22(3): e2648 · doi:10.1002/fee.2648<br>
+          Python replication and extensions · Bhuvanesh Wadhwani · Network Science, University of Konstanz</div>
+      </div>
+    </section>
+
+    <div id="srcline"></div>
+    <div id="chrome"><div id="chapter"></div><div id="count"></div><div id="bar"></div></div>
+  </div>
+</div>
+
+<script src="data.js"></script>
+<script>
+// ===== CONFIG =====
+const APP_URL = '';                       // slides only: this project has no live app
+const MAP_RECT = [610, 90, 1570, 830];    // where the continental map sits on the 1600x900 stage (left side is the text column)
+const AUTO_SCALE = 1;                     // > 1 slows every slide's animation, < 1 speeds it up
+
+const D = window.DATA;
+const $ = id => document.getElementById(id);
+const stage = $('stage'), canvas = $('map'), ctx = canvas.getContext('2d');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const css = getComputedStyle(document.documentElement);
+const col = n => css.getPropertyValue('--' + n).trim();
+const hex = h => { h = h.replace('#', ''); return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; };
+const P = {}; ['midnight', 'abyss', 'ocean', 'glacier', 'amber', 'mist', 'slate', 'coral'].forEach(k => P[k] = hex(col(k)));
+const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const fmt = (v, d = 0, plain = false) => v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: !plain });
+
+// ---------- data
+const NODES = D.nodes, EDGES = D.edges, N = NODES.length, E = EDGES.length, R = D.res.x.length;
+const IDX = new Map(NODES.map((n, i) => [n.id, i]));
+EDGES.forEach(e => { e.si = IDX.get(e.s); e.ti = IDX.get(e.t); });
+const WMAX = Math.max(...EDGES.map(e => e.w));
+const byPlace = p => NODES.findIndex(n => n.place === p);
+const SPC = [P.mist, P.glacier, P.coral];                 // black, surf, white-winged scoter
+const SPN = ['Black scoter', 'Surf scoter', 'White-winged scoter'];
+const MODC = { 1: P.amber, 2: P.coral, 3: P.glacier };    // SW Alaska · Pacific & interior · Atlantic & Hudson Bay
+const useCol = n => n.use === 'east only' ? P.glacier : n.use === 'west only' ? P.coral : P.mist;
+const rW = w => 1.2 + 1.22 * Math.sqrt(w);               // node radius (px) from node weight: area ∝ weight
+const edgeT = w => Math.sqrt(w / WMAX);
+const rank = (arr, key) => { const o = arr.map((n, i) => [key(n), i]).sort((a, b) => b[0] - a[0]); const r = new Array(arr.length); o.forEach(([, i], k) => r[i] = k + 1); return r; };
+const RK_W = rank(NODES, n => n.w), RK_B = rank(NODES, n => n.bet), RK_D = rank(NODES, n => n.dpc);
+
+// ---------- animation channels: each value eases from where it is to a target, after an optional delay
+const EASE = k => k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+let INSTANT = false, loopOn = false;
+function Chan(n, v = 0) { Object.assign(this, { n, cur: new Float64Array(n).fill(v), from: new Float64Array(n), to: new Float64Array(n).fill(v),
+  t0: new Float64Array(n), d: new Float64Array(n), st: new Uint8Array(n) }); }
+Chan.prototype.set = function (i, v, dur = 600, delay = 0) {
+  if (INSTANT || reduce || (dur <= 0 && delay <= 0)) { this.cur[i] = this.to[i] = v; this.st[i] = 0; wake(); return; }
+  this.to[i] = v; this.t0[i] = performance.now() + delay * AUTO_SCALE; this.d[i] = Math.max(1, dur * AUTO_SCALE); this.st[i] = 1; wake();
+};
+Chan.prototype.step = function (t) {
+  let busy = false;
+  for (let i = 0; i < this.n; i++) {
+    const s = this.st[i]; if (!s) continue;
+    if (t < this.t0[i]) { busy = true; continue; }
+    if (s === 1) { this.from[i] = this.cur[i]; this.st[i] = 2; }
+    const k = (t - this.t0[i]) / this.d[i];
+    if (k >= 1) { this.cur[i] = this.to[i]; this.st[i] = 0; } else { this.cur[i] = this.from[i] + (this.to[i] - this.from[i]) * EASE(k); busy = true; }
+  }
+  return busy;
+};
+// global scalars
+const GK = ['cx', 'cy', 'ls', 'main', 'L', 'land', 'water0', 'water1', 'water2', 'grat', 'admin', 'borders', 'fly', 'flyA', 'veil',
+            'dc', 'trk', 'trkA', 'p0', 'p1', 'p2', 'pe0', 'pe1', 'pe2', 'ewm', 'labA'];
+const G = new Chan(GK.length, 0); const g = k => G.cur[GK.indexOf(k)];
+const gs = (k, v, dur, delay) => G.set(GK.indexOf(k), v, dur, delay);
+const nR = new Chan(N), nA = new Chan(N), nC = [new Chan(N), new Chan(N), new Chan(N)], nRing = new Chan(N);
+const eA = new Chan(E), eP = new Chan(E, 1), eW = new Chan(E, 1), eC = [new Chan(E), new Chan(E), new Chan(E)];
+const dA = new Chan(R), dM = new Chan(R);
+const LAB = new Chan(48); let labels = [];
+const CH = [G, nR, nA, ...nC, nRing, eA, eP, eW, ...eC, dA, dM, LAB];
+
+const setNodeCol = (i, c, dur, delay) => nC.forEach((ch, k) => ch.set(i, c[k], dur, delay));
+const setEdgeCol = (j, c, dur, delay) => eC.forEach((ch, k) => ch.set(j, c[k], dur, delay));
+
+// ---------- cameras: cx, cy = map point (km) at the rect centre; s = px per km (animated as log s)
+function fit(x0, x1, y0, y1, rect = MAP_RECT, pad = 0, local = false) {   // local: camera of a view drawn in its own rect
+  const w = rect[2] - rect[0], h = rect[3] - rect[1];
+  const s = Math.min(w / (x1 - x0 + 2 * pad), h / (y1 - y0 + 2 * pad));
+  const ox = local ? 0 : (rect[0] + rect[2]) / 2 - 800, oy = local ? 0 : (rect[1] + rect[3]) / 2 - 450;   // rect centre relative to stage centre
+  return { cx: (x0 + x1) / 2 - ox / s, cy: (y0 + y1) / 2 + oy / s, s };
+}
+const bbox = pts => pts.reduce((b, [x, y]) => [Math.min(b[0], x), Math.max(b[1], x), Math.min(b[2], y), Math.max(b[3], y)], [1e9, -1e9, 1e9, -1e9]);
+const NB = bbox(NODES.map(n => [n.x, n.y]));
+const CAM_FULL = fit(...NB, MAP_RECT, 120);
+const LB = bbox(NODES.map(n => [n.lx, n.ly]));
+const CAM_LAYOUT = fit(...LB, MAP_RECT, 160);
+function camTo(c, dur = 1800, delay = 0) { gs('cx', c.cx, dur, delay); gs('cy', c.cy, dur, delay); gs('ls', Math.log(c.s), dur, delay); }
+const PANELS = [[60, 250, 520, 690], [570, 250, 1030, 690], [1080, 250, 1540, 690]];
+const CAM_PANEL = PANELS.map(r => fit(...NB, r, 60, true));
+
+// ---------- basemap paths (map units = km)
+function flatPath(p, flat) { p.moveTo(flat[0], flat[1]); for (let i = 2; i < flat.length; i += 2) p.lineTo(flat[i], flat[i + 1]); }
+const landPath = new Path2D(); D.land.forEach(poly => poly.forEach(r => { flatPath(landPath, r); landPath.closePath(); }));
+const lakePath = new Path2D(); D.lakes.forEach(poly => poly.forEach(r => { flatPath(lakePath, r); lakePath.closePath(); }));
+const borderPath = new Path2D(); D.borders.forEach(l => flatPath(borderPath, l));
+const adminPath = new Path2D(); D.admin.forEach(l => flatPath(adminPath, l));
+const waterPaths = D.water.map(ls => { const p = new Path2D(); ls.forEach(l => flatPath(p, l)); return p; });
+const gratPath = new Path2D(); D.grat.forEach(l => flatPath(gratPath, l.xy));
+const flyPaths = D.flyways.map(f => f);
+// species heads for the canvas: the same path data as the SVG symbols in the page
+const DUCKS = [0, 1, 2].map(k => new Path2D(document.querySelector(`#duck-${k} path`).getAttribute('d')));
+const DUCK_VB = document.querySelector('#duck-0').getAttribute('viewBox').split(/\s+/).map(Number);
+const duckSVG = (k, cls = 'duck') => `<svg class="${cls}"><use href="#duck-${k}"/></svg>`;
+
+// ---------- canvas sizing (crisp at any window size)
+let B = 1;
+function fitStage() {
+  const k = Math.min(innerWidth / 1600, innerHeight / 900);
+  stage.style.transform = `translate(-50%, -50%) scale(${k})`;
+  B = Math.min(3, (devicePixelRatio || 1) * k);
+  canvas.width = Math.round(1600 * B); canvas.height = Math.round(900 * B);
+  wake();
+}
+
+// ---------- drawing
+function view(rect, cam) {   // map km -> stage px
+  const ox = (rect[0] + rect[2]) / 2, oy = (rect[1] + rect[3]) / 2;
+  return { s: cam.s, X: x => ox + (x - cam.cx) * cam.s, Y: y => oy - (y - cam.cy) * cam.s, rect,
+           mapT: () => ctx.setTransform(B * cam.s, 0, 0, -B * cam.s, B * (ox - cam.cx * cam.s), B * (oy + cam.cy * cam.s)) };
+}
+function drawBase(v, a, opts = {}) {
+  v.mapT(); const lw = px => px / v.s;
+  if (g('grat') * a > .005) { ctx.strokeStyle = rgba(P.slate, .16 * g('grat') * a); ctx.lineWidth = lw(.7); ctx.stroke(gratPath); }
+  ['water0', 'water1', 'water2'].forEach((k, i) => { const w = g(k) * a; if (w > .005) {
+    ctx.strokeStyle = rgba(P.ocean, (.34 - i * .09) * w); ctx.lineWidth = lw(.8); ctx.stroke(waterPaths[i]); } });
+  const la = g('land') * a * (opts.landA ?? 1);
+  if (la > .005) {
+    ctx.fillStyle = rgba(P.abyss, la); ctx.fill(landPath, 'evenodd');
+    ctx.fillStyle = rgba(P.midnight, la * .9); ctx.fill(lakePath, 'evenodd');
+    if (g('admin') * a > .005) { ctx.strokeStyle = rgba(P.slate, .13 * g('admin') * a * (opts.landA ?? 1)); ctx.lineWidth = lw(.6); ctx.stroke(adminPath); }
+    if (g('borders') * a > .005) { ctx.strokeStyle = rgba(P.slate, .35 * g('borders') * la); ctx.lineWidth = lw(.8); ctx.stroke(borderPath); }
+    ctx.strokeStyle = rgba(P.slate, .42 * la); ctx.lineWidth = lw(.7); ctx.stroke(landPath);
+  }
+}
+function edgePoint(e, k, m, L, v) {   // point k of m along edge e, morphed between great circle and the layout's straight line
+  const p = e.p; let x = p[2 * k], y = p[2 * k + 1];
+  if (L > 0) { const a = NODES[e.si], b = NODES[e.ti], t = k / (m - 1);
+    const lx = a.lx + (b.lx - a.lx) * t, ly = a.ly + (b.ly - a.ly) * t; x += (lx - x) * L; y += (ly - y) * L; }
+  return [v.X(x), v.Y(y)];
+}
+const ORDER_W = EDGES.map((e, j) => j).sort((a, b) => EDGES[a].w - EDGES[b].w);
+function drawEdges(v, a) {
+  ctx.setTransform(B, 0, 0, B, 0, 0); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const L = g('L'), ewm = g('ewm');
+  for (const j of ORDER_W) {
+    const al = eA.cur[j] * a; if (al < .004) continue;
+    const e = EDGES[j], m = e.p.length / 2, pr = eP.cur[j]; if (pr <= 0) continue;
+    ctx.strokeStyle = rgba([eC[0].cur[j], eC[1].cur[j], eC[2].cur[j]], al);
+    ctx.lineWidth = (.35 + 3.1 * edgeT(e.w)) * ewm * eW.cur[j];
+    ctx.beginPath();
+    const last = pr * (m - 1), kmax = Math.floor(last);
+    let [x, y] = edgePoint(e, 0, m, L, v); ctx.moveTo(x, y);
+    for (let k = 1; k <= kmax; k++) { [x, y] = edgePoint(e, k, m, L, v); ctx.lineTo(x, y); }
+    if (kmax < m - 1 && last > kmax) { const [x2, y2] = edgePoint(e, kmax + 1, m, L, v), f = last - kmax; ctx.lineTo(x + (x2 - x) * f, y + (y2 - y) * f); }
+    ctx.stroke();
+  }
+}
+function nodeXY(i, v) { const n = NODES[i], L = g('L'); return [v.X(n.x + (n.lx - n.x) * L), v.Y(n.y + (n.ly - n.y) * L)]; }
+function drawNodes(v, a) {
+  ctx.setTransform(B, 0, 0, B, 0, 0);
+  const order = NODES.map((n, i) => i).sort((p, q) => nR.cur[q] - nR.cur[p]);   // small on top
+  for (const i of order) {
+    const al = nA.cur[i] * a, r = nR.cur[i]; if (al < .004 || r < .2) continue;
+    const [x, y] = nodeXY(i, v), c = [nC[0].cur[i], nC[1].cur[i], nC[2].cur[i]];
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832);
+    ctx.fillStyle = rgba(c, .88 * al); ctx.fill();
+    ctx.lineWidth = 1; ctx.strokeStyle = rgba(P.midnight, .85 * al); ctx.stroke();
+    const ring = nRing.cur[i]; if (ring > .01) { ctx.beginPath(); ctx.arc(x, y, r + 3.5, 0, 6.2832); ctx.lineWidth = 1.4; ctx.strokeStyle = rgba(P.mist, ring * al); ctx.stroke(); }
+  }
+}
+function drawDots(v) {
+  ctx.setTransform(B, 0, 0, B, 0, 0);
+  const dc = g('dc'), rx = D.res.x, ry = D.res.y, sp = D.res.sp, nd = D.res.node;
+  const cols = SPC.map(c => mix(P.mist, c, dc));
+  for (let k = 0; k < 3; k++) {
+    ctx.fillStyle = rgba(cols[k], 1);
+    for (let i = 0; i < R; i++) {
+      if (sp[i] !== k) continue; const al = dA.cur[i]; if (al < .01) continue;
+      const m = dM.cur[i], n = NODES[IDX.get(nd[i])];
+      const x = v.X(rx[i] + (n.x - rx[i]) * m), y = v.Y(ry[i] + (n.y - ry[i]) * m);
+      ctx.globalAlpha = al; ctx.beginPath(); ctx.arc(x, y, 1.7, 0, 6.2832); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+function drawTrack(v) {
+  const T = D.track, a = g('trkA'); if (a < .01) return;
+  ctx.setTransform(B, 0, 0, B, 0, 0); ctx.lineCap = 'round';
+  const done = g('trk'), nl = T.legs.length;
+  for (let l = 0; l < nl; l++) {
+    const f = Math.max(0, Math.min(1, done - l)); if (f <= 0) break;
+    const p = T.legs[l], m = p.length / 2, last = f * (m - 1);
+    ctx.beginPath(); ctx.moveTo(v.X(p[0]), v.Y(p[1]));
+    for (let k = 1; k <= Math.floor(last); k++) ctx.lineTo(v.X(p[2 * k]), v.Y(p[2 * k + 1]));
+    const k0 = Math.floor(last); if (k0 < m - 1) { const fr = last - k0;
+      ctx.lineTo(v.X(p[2 * k0] + (p[2 * k0 + 2] - p[2 * k0]) * fr), v.Y(p[2 * k0 + 1] + (p[2 * k0 + 3] - p[2 * k0 + 1]) * fr)); }
+    ctx.strokeStyle = rgba(P.coral, .85 * a); ctx.lineWidth = 2; ctx.stroke();
+  }
+  const cur = Math.min(nl, Math.floor(done + 1e-6));
+  for (let s = 0; s <= cur; s++) {
+    const x = v.X(T.x[s]), y = v.Y(T.y[s]), on = s === cur && done < nl - 1e-3;
+    ctx.beginPath(); ctx.arc(x, y, on ? 6 : 3.4, 0, 6.2832);
+    ctx.fillStyle = rgba(on ? P.amber : P.midnight, a); ctx.fill();
+    ctx.lineWidth = 1.6; ctx.strokeStyle = rgba(on ? P.amber : P.mist, a); ctx.stroke();
+  }
+}
+function drawFlyways(v) {
+  const a = g('flyA'); if (a < .01) return;
+  const pr = g('fly'); ctx.setTransform(B, 0, 0, B, 0, 0);
+  ctx.setLineDash([7, 6]); ctx.lineWidth = 1.6; ctx.strokeStyle = rgba(P.mist, .75 * a);
+  for (const f of flyPaths) {
+    const m = f.length / 2, last = Math.floor(pr * (m - 1)); if (last < 1) continue;
+    ctx.beginPath(); ctx.moveTo(v.X(f[0]), v.Y(f[1]));
+    for (let k = 1; k <= last; k++) ctx.lineTo(v.X(f[2 * k]), v.Y(f[2 * k + 1]));
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.font = '500 12px "IBM Plex Mono", monospace'; ctx.textAlign = 'center';
+  for (const [name, [x, y]] of Object.entries(D.flyway_labels)) {
+    ctx.fillStyle = rgba(P.mist, .8 * a * Math.min(1, pr * 1.4 - .3 > 0 ? pr * 1.4 - .3 : 0));
+    ctx.fillText(name.toUpperCase() + ' FLYWAY', v.X(x), v.Y(y));
+  }
+}
+function drawPanel(k) {
+  const a = g('p' + k); if (a < .01) return;
+  const r = PANELS[k], v = view(r, CAM_PANEL[k]);
+  ctx.save(); ctx.setTransform(B, 0, 0, B, 0, 0); ctx.beginPath(); ctx.rect(r[0], r[1], r[2] - r[0], r[3] - r[1]); ctx.clip();
+  drawBase(v, a, { landA: 1 });
+  // species edges, drawn in by the panel's progress value
+  const pe = g('pe' + k), list = D.sp_edges[['BLSC', 'SUSC', 'WWSC'][k]];
+  const wmax = Math.max(...list.map(x => x[1]));
+  ctx.setTransform(B, 0, 0, B, 0, 0); ctx.lineCap = 'round';
+  list.forEach(([j, w], q) => {
+    const e = EDGES[j], m = e.p.length / 2, last = Math.floor(Math.min(1, pe * 1.25 - (q / list.length) * .25) * (m - 1)); if (last < 1) return;
+    const t = Math.sqrt(w / wmax);
+    ctx.strokeStyle = rgba(mix(P.ocean, P.glacier, t), (.22 + .5 * t) * a); ctx.lineWidth = .4 + 2.2 * t;
+    ctx.beginPath(); ctx.moveTo(v.X(e.p[0]), v.Y(e.p[1])); for (let i = 1; i <= last; i++) ctx.lineTo(v.X(e.p[2 * i]), v.Y(e.p[2 * i + 1])); ctx.stroke();
+  });
+  NODES.forEach(n => {
+    const [ea, wa] = n.spew[k]; if (ea + wa <= 0) return;
+    const c = ea > 0 && wa > 0 ? P.mist : ea > 0 ? P.glacier : P.coral, both = ea > 0 && wa > 0;
+    const x = v.X(n.x), y = v.Y(n.y), rr = 1.6 + .9 * Math.sqrt(ea + wa);
+    ctx.beginPath(); ctx.arc(x, y, rr, 0, 6.2832); ctx.fillStyle = rgba(c, .9 * a * Math.min(1, pe * 2)); ctx.fill();
+    ctx.lineWidth = .8; ctx.strokeStyle = rgba(P.midnight, a); ctx.stroke();
+    if (both) { ctx.beginPath(); ctx.arc(x, y, rr + 3.5, 0, 6.2832); ctx.lineWidth = 1.3; ctx.strokeStyle = rgba(P.mist, a * Math.min(1, pe * 2)); ctx.stroke(); }
+  });
+  ctx.restore();
+}
+function drawLabels(v) {
+  ctx.setTransform(B, 0, 0, B, 0, 0);
+  for (const l of labels) {
+    const a = LAB.cur[l.slot]; if (a < .01) continue;
+    let x, y; if (l.node != null) [x, y] = nodeXY(l.node, v); else [x, y] = [v.X(l.x), v.Y(l.y)];
+    const tx = x + (l.dx || 0), ty = y + (l.dy || 0);
+    if (l.node != null && (l.dx || l.dy)) {   // leader line from the circle's edge
+      const r = nR.cur[l.node] + 3, d = Math.hypot(tx - x, ty - y) || 1;
+      ctx.beginPath(); ctx.moveTo(x + (tx - x) / d * r, y + (ty - y) / d * r); ctx.lineTo(tx - (l.align === 'right' ? -4 : 4) * Math.sign(l.dx || 1), ty);
+      ctx.strokeStyle = rgba(P.mist, .5 * a); ctx.lineWidth = 1; ctx.stroke();
+    }
+    ctx.textAlign = l.align || 'left'; ctx.textBaseline = 'middle';
+    ctx.font = l.big ? 'italic 400 22px "Source Serif 4", Georgia, serif' : '400 14px "IBM Plex Mono", monospace';
+    ctx.lineWidth = 4; ctx.strokeStyle = rgba(P.midnight, .8 * a); ctx.strokeText(l.text, tx, ty);
+    ctx.fillStyle = rgba(l.color || P.mist, a); ctx.fillText(l.text, tx, ty);
+    if (l.sub) { ctx.font = '400 12px "IBM Plex Mono", monospace'; ctx.strokeText(l.sub, tx, ty + 17); ctx.fillStyle = rgba(P.slate, a); ctx.fillText(l.sub, tx, ty + 17); }
+    if (l.ducks) {   // heads of the species for which the site is important (same drawings as in the text)
+      const h = 22, w = h * DUCK_VB[2] / DUCK_VB[3], gap = 5, tot = l.ducks.length * (w + gap) - gap;
+      let x0 = l.align === 'right' ? tx - tot : l.align === 'center' ? tx - tot / 2 : tx;
+      const y0 = ty + (l.sub ? 28 : 12);
+      l.ducks.forEach(k => { const sc = h / DUCK_VB[3];
+        ctx.setTransform(B * sc, 0, 0, B * sc, B * (x0 - DUCK_VB[0] * sc), B * (y0 - DUCK_VB[1] * sc));
+        ctx.fillStyle = rgba(P.mist, .92 * a); ctx.fill(DUCKS[k], 'evenodd'); x0 += w + gap; });
+      ctx.setTransform(B, 0, 0, B, 0, 0);
+    }
+  }
+}
+function render() {
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = rgba(P.midnight, 1); ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const m = g('main');
+  if (m > .005) {
+    const v = view([0, 0, 1600, 900], { cx: g('cx'), cy: g('cy'), s: Math.exp(g('ls')) });
+    drawBase(v, m); drawDots(v); drawEdges(v, m); drawFlyways(v); drawTrack(v); drawNodes(v, m); drawLabels(v);
+    if (g('veil') > .005) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = rgba(P.midnight, g('veil')); ctx.fillRect(0, 0, canvas.width, canvas.height); }
+  }
+  for (let k = 0; k < 3; k++) drawPanel(k);
+}
+function frame(t) {
+  let busy = false; for (const c of CH) busy = c.step(t) || busy;
+  labels = labels.filter(l => !l.dead || LAB.cur[l.slot] > .01 || LAB.st[l.slot]);
+  render();
+  if (busy) requestAnimationFrame(frame); else loopOn = false;   // settles: no movement once the slide is done
+}
+function wake() { if (!loopOn) { loopOn = true; requestAnimationFrame(frame); } }
+
+// ---------- labels
+let slot = 0;
+function label(def, delay = 0) { const l = { ...def, slot: slot++ % 48 }; LAB.cur[l.slot] = 0; LAB.st[l.slot] = 0; labels.push(l); LAB.set(l.slot, 1, 700, delay); return l; }
+function clearLabels() { labels.forEach(l => { l.dead = true; LAB.set(l.slot, 0, 300); }); }
+
+// ---------- timers and DOM helpers for a scene
+let timers = [];
+const at = (ms, fn) => { if (INSTANT || reduce) fn(); else timers.push(setTimeout(fn, ms * AUTO_SCALE)); };
+function countTo(el, to, { from = 0, dur = 1200, delay = 0, dec = null, suffix = '', plain = false } = {}) {
+  if (typeof el === 'string') el = $(el); if (!el) return;
+  const d = dec ?? ((String(to).split('.')[1] || '').length);
+  if (INSTANT || reduce) { el.textContent = fmt(to, d, plain) + suffix; return; }
+  el.textContent = fmt(from, d, plain) + suffix;
+  const t0 = performance.now() + delay * AUTO_SCALE, token = (el._tok = (el._tok || 0) + 1);
+  const run = t => { if (el._tok !== token) return; const k = Math.max(0, Math.min(1, (t - t0) / (dur * AUTO_SCALE)));
+    const e = 1 - Math.pow(1 - k, 3); el.textContent = fmt(from + (to - from) * e, d, plain) + suffix; if (k < 1) requestAnimationFrame(run); };
+  requestAnimationFrame(run);
+}
+
+// ---------- shared states (every scene sets the whole picture, so any slide can be entered from any other)
+function baseMap(d = 900, o = {}) {
+  gs('main', 1, d); gs('land', o.land ?? 1, d); gs('water0', o.water ?? 1, d); gs('water1', o.water ?? 1, d); gs('water2', o.water ?? 1, d);
+  gs('grat', o.grat ?? .6, d); gs('admin', o.admin ?? 1, d); gs('borders', 1, d); gs('L', 0, o.Ld ?? d);
+  gs('flyA', 0, d); gs('veil', 0, d); gs('trkA', 0, d); gs('ewm', 1, d);
+  for (let k = 0; k < 3; k++) { gs('p' + k, 0, 500); gs('pe' + k, 0, 500); }
+}
+function hideDots(d = 700) { for (let i = 0; i < R; i++) dA.set(i, 0, d); }
+function nodesBy(rf, cf, { d = 900, a = 1, delay = () => 0, ring = () => 0 } = {}) {
+  NODES.forEach((n, i) => { const dl = delay(n, i); nR.set(i, rf(n, i), d, dl); nA.set(i, typeof a === 'function' ? a(n, i) : a, d, dl);
+    setNodeCol(i, cf(n, i), d, dl); nRing.set(i, ring(n, i), d, dl); });
+}
+function edgesBy(af, cf, { d = 900, delay = () => 0, prog = 1, w = () => 1 } = {}) {
+  EDGES.forEach((e, j) => { const dl = delay(e, j); eA.set(j, af(e, j), d, dl); setEdgeCol(j, cf(e, j), d, dl); eP.set(j, prog, d, dl); eW.set(j, w(e, j), d, dl); });
+}
+const edgeRamp = e => mix(P.ocean, P.glacier, edgeT(e.w));
+const edgeAlpha = e => .18 + .55 * edgeT(e.w);
+const weightNodes = (o = {}) => nodesBy(n => rW(n.w), () => P.mist, o);
+
+// ---------- scenes
+const SCENES = {
+  title() {
+    if (!INSTANT) { const c = fit(...NB); const sl = NODES[byPlace('St Lawrence estuary')];
+      INSTANT = true; camTo({ cx: sl.x - 260, cy: sl.y - 40, s: c.s * 2.6 }); gs('land', 0); ['water0', 'water1', 'water2', 'grat', 'admin'].forEach(k => gs(k, 0)); INSTANT = false; }
+    gs('main', 1, 400); gs('L', 0, 0); gs('flyA', 0, 300); gs('veil', 0, 600); gs('trkA', 0, 400); for (let k = 0; k < 3; k++) gs('p' + k, 0, 400);
+    gs('land', 1, 2200, 200); gs('borders', 1, 2200, 600); gs('admin', 1, 2500, 1400);
+    gs('water0', 1, 1600, 900); gs('water1', 1, 1600, 1500); gs('water2', 1, 1600, 2100); gs('grat', .6, 2000, 2200);
+    camTo(CAM_FULL, 5200, 500);
+    gs('dc', 0, 0);
+    for (let i = 0; i < R; i++) { dM.set(i, 0, 0); dA.set(i, .42, 700, 2400 + Math.random() * 3400); }
+    NODES.forEach((n, i) => { nA.set(i, 0, 500); nR.set(i, 0, 500); });
+    EDGES.forEach((e, j) => eA.set(j, 0, 400));
+    clearLabels();
+  },
+  bird() {
+    const T = D.track, nl = T.legs.length, pts = T.x.map((x, i) => [x, T.y[i]]);
+    baseMap(800); gs('dc', 0, 600); gs('trkA', 1, 0);
+    for (let i = 0; i < R; i++) { dM.set(i, 0, 600); dA.set(i, .09, 800); }
+    NODES.forEach((n, i) => nA.set(i, 0, 500)); EDGES.forEach((e, j) => eA.set(j, 0, 400)); clearLabels();
+    camTo(fit(...bbox(pts), MAP_RECT, 260), 2000, 100);
+    const SEAS = { W: 'winter', S: 'spring migration', B: 'breeding', F: 'molt / fall migration' };
+    const leg = 420, t0 = 1900, tk = $('ticker');
+    const day = s => new Date(s + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+    const show = s => { tk.innerHTML = `<b>${String(s + 1).padStart(2, '0')}</b> · ${day(T.start[s])} – ${day(T.end[s])}<br>${SEAS[T.season[s]]} · ${NODES[IDX.get(T.node[s])].place}`;
+      $('bStops').textContent = s + 1; $('bNodes').textContent = new Set(T.node.slice(0, s + 1)).size; };
+    $('bNote').innerHTML = `${fmt(T.km)} km between residency centroids, ${day(T.start[0])} to ${day(T.end[nl])}. That is a lower bound, because the lines are straight great circles.`;
+    if (INSTANT || reduce) { gs('trk', nl); show(nl); return; }
+    gs('trk', 0, 0); show(0);
+    G.set(GK.indexOf('trk'), nl, nl * leg, t0);   // eased overall; the ticker follows each stop
+    G.d[GK.indexOf('trk')] = nl * leg * AUTO_SCALE;
+    for (let s = 1; s <= nl; s++) at(t0 + stopTime(s / nl) * nl * leg, () => show(s));
+  },
+  birds() {
+    baseMap(900); gs('trkA', 0, 1000); gs('dc', 1, 1200, 300); camTo(CAM_FULL, 1800);
+    NODES.forEach((n, i) => nA.set(i, 0, 400)); EDGES.forEach((e, j) => eA.set(j, 0, 400)); clearLabels();
+    const d0 = D.res.day[0], d1 = D.res.day[R - 1], span = 6000;
+    for (let i = 0; i < R; i++) dM.set(i, 0, 600);
+    if (INSTANT || reduce) { for (let i = 0; i < R; i++) dA.set(i, .8); }
+    else { for (let i = 0; i < R; i++) dA.set(i, 0, 500); at(700, () => { for (let i = 0; i < R; i++) dA.set(i, .8, 450, 500 + span * (D.res.day[i] - d0) / (d1 - d0)); }); }
+    const yr = $('yrCount');
+    if (INSTANT || reduce) yr.textContent = `${D.meta.year0}–${D.meta.year1}`;
+    else { yr.textContent = D.meta.year0; countTo(yr, D.meta.year1, { from: D.meta.year0, dur: span, delay: 1200, dec: 0, plain: true });
+      const y = yr; at(1200 + span + 200, () => { y._tok++; y.textContent = `${D.meta.year0}–${D.meta.year1}`; }); }
+    countTo('nRes', R, { dur: span, delay: 1200 });
+  },
+  nodes() {
+    baseMap(900); gs('trkA', 0, 600); gs('dc', 1, 600); camTo(CAM_FULL, 1400); clearLabels();
+    EDGES.forEach((e, j) => eA.set(j, 0, 400));
+    const done = INSTANT || reduce;
+    if (done) { for (let i = 0; i < R; i++) { dM.set(i, 1); dA.set(i, 0); } }
+    else {
+      for (let i = 0; i < R; i++) { dA.set(i, .8, 500); dM.set(i, 0, 400); }
+      at(600, () => { for (let i = 0; i < R; i++) dM.set(i, 1, 1700, Math.random() * 900); });
+      at(2500, () => { for (let i = 0; i < R; i++) dA.set(i, 0, 900, Math.random() * 300); });
+    }
+    NODES.forEach((n, i) => { if (!done) { nR.set(i, 0, 300); nA.set(i, 0, 300); } });
+    at(1900, () => weightNodes({ d: 1100, delay: () => Math.random() * 500 }));
+    at(3000, () => { const bb = byPlace('Bristol Bay'); label({ node: bb, dx: 70, dy: 66, text: 'Bristol Bay', sub: 'heaviest node' }, 0); });
+  },
+  edges() {
+    baseMap(900); gs('trkA', 0, 400); camTo(CAM_FULL, 1200); hideDots(500); clearLabels();
+    weightNodes({ d: 900 });
+    const pos = new Array(E); ORDER_W.forEach((j, k) => pos[j] = k);
+    if (INSTANT || reduce) edgesBy(edgeAlpha, edgeRamp);
+    else { EDGES.forEach((e, j) => { eA.set(j, 0, 200); eP.set(j, 0, 0); });
+      at(300, () => edgesBy(edgeAlpha, edgeRamp, { d: 750, delay: (e, j) => 200 + 4100 * pos[j] / E })); }
+    // weight profile: all edges ranked weakest → heaviest; it is wiped in at the pace the map draws them
+    const ws = ORDER_W.map(j => EDGES[j].w), W = 440, H = 80, X = k => 10 + W * k / (E - 1), Y = w => 6 + H * (1 - w / WMAX);
+    let d = `M${X(0)},${Y(0)}`; for (let k = 1; k < E; k++) d += `L${X(k).toFixed(1)},${Y(ws[k]).toFixed(1)}`;
+    let s = `<path d="${d}L${X(E - 1)},${Y(0) + .5}L${X(0)},${Y(0) + .5}Z" fill="${rgba(P.ocean, .45)}"/>`;
+    s += `<path d="${d}" stroke="var(--glacier)" stroke-width="1.4" fill="none"/>`;
+    s += `<line class="ax" x1="10" y1="${Y(0) + 1}" x2="${10 + W}" y2="${Y(0) + 1}"/>`;
+    s += `<text x="10" y="${H + 22}">weakest</text><text x="${10 + W}" y="${H + 22}" text-anchor="end">heaviest · ${fmt(WMAX, 1)} moves</text>`;
+    $('wArea').innerHTML = s;
+    const wd = $('wWipe'); wd.style.setProperty('--del', (.5 * AUTO_SCALE) + 's'); wd.style.setProperty('--dur', (4.1 * AUTO_SCALE) + 's');
+    const tot = ws.reduce((a, b) => a + b, 0), top = ws.slice(E - Math.round(E / 10)).reduce((a, b) => a + b, 0);
+    $('wCap').innerHTML = `Most links are rare journeys (median <b>${fmt(ws[E >> 1], 1)}</b>). The heaviest 10% of edges carry <b>${fmt(100 * top / tot, 0)}%</b> of all movement.`;
+  },
+  topology() {
+    baseMap(900, { Ld: 0 }); hideDots(300); clearLabels(); gs('trkA', 0, 300);
+    camTo(CAM_FULL, 900);
+    nodesBy(n => rW(n.w), useCol, { d: 900, delay: (n, i) => 200 + 500 * (n.x - NB[0]) / (NB[1] - NB[0]), ring: n => n.use === 'both' ? .9 : 0 });
+    edgesBy(e => .1 + .3 * edgeT(e.w), e => mix(P.slate, useCol(NODES[e.si]), .55), { d: 900 });
+    at(1500, () => { ['land', 'water0', 'water1', 'water2', 'grat', 'admin', 'borders'].forEach(k => gs(k, k === 'land' ? .16 : 0, 1600));
+      gs('L', 1, 2800); camTo(CAM_LAYOUT, 2800); });
+    const cen = f => { const s = NODES.filter(f); return [s.reduce((a, n) => a + n.lx, 0) / s.length, s.reduce((a, n) => a + n.ly, 0) / s.length]; };
+    at(4400, () => {
+      const [ex, ey] = cen(n => n.use === 'east only'), [wx, wy] = cen(n => n.use === 'west only'), [bx, by] = cen(n => n.use === 'both');
+      label({ x: ex, y: ey + 1500, text: 'Atlantic birds', big: true, color: P.glacier, align: 'center' }, 0);
+      label({ x: wx + 300, y: wy + 1500, text: 'Pacific birds', big: true, color: P.coral, align: 'center' }, 250);
+      label({ x: bx, y: by - 900, text: '14 nodes used from both coasts', align: 'center' }, 500);
+    });
+    // proportional bar of the 88 nodes, west → east as on the map; segments grow as the nodes take their colours
+    const U = D.meta.use, segs = [['west only', U['west only'], 'coral', 'Pacific only'], ['both', U.both, 'mist', 'both'],
+                                  ['east only', U['east only'], 'glacier', 'Atlantic only']], tot = segs.reduce((a, x) => a + x[1], 0);
+    $('useBar').innerHTML = segs.map(([k, n, c, t], q) => `<div style="flex:${n} 0 0"><i class="grow" style="display:block;height:12px;background:var(--${c});--del:${(1.2 + .25 * q) * AUTO_SCALE}s"></i
+      ><b>${n}</b><span class="sub">${t}</span></div>`).join('');
+    $('useBar').title = `${tot} nodes`;
+  },
+  statement() {
+    // the topology folds back onto geography: same nodes and edges, map positions, under a veil for the sentence
+    baseMap(2200); hideDots(300); clearLabels(); gs('trkA', 0, 300);
+    camTo(CAM_FULL, 2200);
+    nodesBy(n => rW(n.w), useCol, { d: 1400, ring: n => n.use === 'both' ? .9 : 0 });
+    edgesBy(e => .08 + .26 * edgeT(e.w), e => mix(P.slate, useCol(NODES[e.si]), .55), { d: 1400 });
+    gs('veil', .8, 1400, 900);
+  },
+  species() {
+    clearLabels(); hideDots(300); gs('main', 0, 800); gs('veil', 0, 300); gs('flyA', 0, 300); gs('trkA', 0, 300);
+    at(850, () => { gs('L', 0); ['land', 'water0', 'water1', 'water2', 'admin', 'borders'].forEach(k => gs(k, 1)); gs('grat', .6); });
+    for (let k = 0; k < 3; k++) { gs('p' + k, 0, 0); gs('pe' + k, 0, 0); gs('p' + k, 1, 900, 600 + 700 * k); gs('pe' + k, 1, 2000, 900 + 700 * k); }
+    D.meta.sp_overlap && ['BLSC', 'SUSC', 'WWSC'].forEach((s, k) => $('ov' + k).textContent = D.meta.sp_overlap[s]);
+  },
+  dpc() {
+    baseMap(1000); hideDots(300); clearLabels(); camTo(CAM_FULL, 1400);
+    const top = RK_D.map((r, i) => [r, i]).filter(([r]) => r <= 4).map(([, i]) => i);
+    nodesBy(n => 2 + 4.4 * Math.sqrt(Math.max(0, n.dpc)), (n, i) => RK_D[i] <= 4 ? P.amber : P.glacier,
+            { d: 1300, delay: (n, i) => 300 + 600 * (1 - Math.min(1, n.dpc / 6)), a: (n, i) => RK_D[i] <= 4 ? 1 : .8 });
+    edgesBy(e => .07 + .12 * edgeT(e.w), () => P.slate, { d: 900 });
+    const nm = i => NODES[i].place, d = i => fmt(NODES[i].dpc, 1) + ' %';
+    const off = { 'Bristol Bay': [44, 70], 'Yukon–Kuskokwim Delta': [60, -30], 'Nantucket Sound': [-40, 80], 'Haida Gwaii / Hecate Strait': [56, 10] };
+    const seen = new Set();
+    top.sort((a, b) => RK_D[a] - RK_D[b]).forEach((i, k) => { if (seen.has(nm(i))) return; seen.add(nm(i));
+      const [dx, dy] = off[nm(i)] || [40, 40];
+      const both = top.filter(j => nm(j) === nm(i));
+      at(1900 + k * 350, () => label({ node: i, dx, dy, align: dx < 0 ? 'right' : 'left', text: nm(i) + (both.length > 1 ? ' (2 nodes)' : ''), sub: 'dPC ' + both.map(d).join(' · ') }, 0)); });
+    // scatter: dPC against node weight (use intensity), one dot per node; dots enter in order of weight
+    const W = 380, H = 160, X0 = 50, Y0 = 18, wmax = Math.max(...NODES.map(n => n.w)), dmax = Math.max(...NODES.map(n => n.dpc));
+    const xs = w => X0 + W * w / (wmax * 1.04), ys = v => Y0 + H * (1 - v / (dmax * 1.08));
+    let s = `<line class="ax" x1="${X0}" y1="${Y0 + H}" x2="${X0 + W}" y2="${Y0 + H}"/><line class="ax" x1="${X0}" y1="${Y0}" x2="${X0}" y2="${Y0 + H}"/>`;
+    [0, 5, 10, 15].forEach(v => s += `<text x="${X0 - 8}" y="${ys(v) + 4}" text-anchor="end">${v}</text>`);
+    [0, 50, 100, 150].forEach(v => s += `<text x="${xs(v)}" y="${Y0 + H + 17}" text-anchor="middle">${v}</text>`);
+    s += `<text x="${X0 + W}" y="${Y0 + H + 36}" text-anchor="end">node weight (use intensity) →</text><text x="${X0 - 8}" y="${Y0 - 6}" text-anchor="end">dPC %</text>`;
+    const byW = NODES.map((n, i) => i).sort((a, b) => NODES[a].w - NODES[b].w);
+    byW.forEach((i, q) => { const n = NODES[i], hi = RK_D[i] <= 4;
+      s += `<circle class="pop" style="--del:${((1.5 + 1.6 * q / N) * AUTO_SCALE).toFixed(2)}s" cx="${xs(n.w).toFixed(1)}" cy="${ys(n.dpc).toFixed(1)}" r="${hi ? 4.2 : 3.2}"
+             fill="${hi ? 'var(--amber)' : rgba(P.glacier, .75)}" stroke="var(--midnight)" stroke-width="1"/>`; });
+    const t1 = RK_D.indexOf(1);
+    s += `<text class="pop hi" style="--del:${3.3 * AUTO_SCALE}s" x="${xs(NODES[t1].w) - 10}" y="${ys(NODES[t1].dpc) + 4}" text-anchor="end">${nm(t1)} ${fmt(NODES[t1].dpc, 1)}</text>`;
+    $('dScatter').innerHTML = s;
+    // Spearman rank correlation between dPC and node weight, computed here from the node table
+    const avgRank = f => { const o = NODES.map((n, i) => [f(n), i]).sort((a, b) => a[0] - b[0]), r = new Array(N);
+      for (let a = 0; a < N;) { let b = a; while (b + 1 < N && o[b + 1][0] === o[a][0]) b++; for (let k = a; k <= b; k++) r[o[k][1]] = (a + b) / 2 + 1; a = b + 1; } return r; };
+    const ra = avgRank(n => n.dpc), rb = avgRank(n => n.w), m = (N + 1) / 2;
+    const rho = ra.reduce((a, r, i) => a + (r - m) * (rb[i] - m), 0) / Math.sqrt(ra.reduce((a, r) => a + (r - m) ** 2, 0) * rb.reduce((a, r) => a + (r - m) ** 2, 0));
+    $('dText').innerHTML = `The dots fall on one curve (Spearman ρ = ${rho.toFixed(4)}): here dPC mostly tracks <strong>use intensity</strong>. South-west Alaska and the staging coasts dominate.`;
+  },
+  between() {
+    baseMap(1000); hideDots(300); clearLabels(); camTo(CAM_FULL, 1400);
+    const gsl = byPlace('Great Slave Lake');
+    nodesBy(n => 2 + .46 * Math.sqrt(n.bet), (n, i) => RK_B[i] <= 3 ? P.amber : P.glacier,
+            { d: 1300, delay: (n, i) => 300 + 500 * Math.random(), a: (n, i) => RK_B[i] <= 3 ? 1 : .75, ring: (n, i) => i === gsl ? 1 : 0 });
+    edgesBy(() => .07, () => P.slate, { d: 900 });
+    at(2300, () => EDGES.forEach((e, j) => { if (e.si === gsl || e.ti === gsl) { eP.set(j, 0, 0); eA.set(j, .9, 0); setEdgeCol(j, P.amber, 0); eW.set(j, 1.3, 0); eP.set(j, 1, 1400, 30 + 600 * Math.random()); } }));
+    at(1900, () => {
+      const top = RK_B.map((r, i) => [r, i]).filter(([r]) => r <= 3).sort((a, b) => a[0] - b[0]).map(([, i]) => i);
+      const off = { 'St Lawrence estuary': [-30, 96], 'Great Slave Lake': [-40, -62], 'Haida Gwaii / Hecate Strait': [50, 74] };
+      top.forEach((i, k) => { const [dx, dy] = off[NODES[i].place] || [40, 40];
+        label({ node: i, dx, dy, text: NODES[i].place, sub: `betweenness #${RK_B[i]} · use #${RK_W[i]}`, align: dx < 0 ? 'right' : 'left' }, k * 300); });
+    });
+    // slopegraph: rank by betweenness (left) vs rank by node weight (right), top 6 by betweenness
+    const top6 = RK_B.map((r, i) => [r, i]).filter(([r]) => r <= 6).sort((a, b) => a[0] - b[0]).map(([, i]) => i);
+    // left: rank by betweenness (1–6); right: rank by node weight (1–24), labels spread so they never overlap
+    const yB = r => 40 + (r - 1) * 36, yW = r => 40 + (r - 1) * 8.4, X0 = 150, X1 = 250;
+    const short = p => p.replace(' (Strait of Georgia)', '').replace('Haida Gwaii / ', '');
+    let s = `<text x="${X0}" y="14" text-anchor="end">rank as a bridge</text><text x="${X1}" y="14">rank by use</text>`;
+    s += `<line class="ax" x1="${X0}" y1="30" x2="${X0}" y2="${yB(6) + 10}"/><line class="ax" x1="${X1}" y1="30" x2="${X1}" y2="${yW(24) + 10}"/>`;
+    const lab = top6.map(i => ({ i, y: yW(RK_W[i]) })).sort((a, b) => a.y - b.y);
+    for (let k = 1; k < lab.length; k++) lab[k].ly = Math.max(lab[k].y, (lab[k - 1].ly ?? lab[k - 1].y) + 17); lab[0].ly = lab[0].y;
+    const LY = new Map(lab.map(o => [o.i, o.ly]));
+    top6.forEach((i, k) => { const hi = i === gsl, a = yB(RK_B[i]), b = yW(RK_W[i]), len = Math.hypot(X1 - X0, b - a).toFixed(0);
+      const c = hi ? 'var(--amber)' : 'var(--slate)', del = 1.5 + k * .18;
+      s += `<text class="${hi ? 'hi' : 'lab'}" x="${X0 - 12}" y="${a + 4}" text-anchor="end">${short(NODES[i].place)} #${RK_B[i]}</text>`;
+      s += `<path class="draw" style="--len:${len};--del:${del}s;--dur:1.1s" d="M${X0},${a}L${X1},${b}" stroke="${c}" stroke-width="${hi ? 2.2 : 1.2}" fill="none"/>`;
+      s += `<circle cx="${X0}" cy="${a}" r="3.5" fill="${c}"/><circle class="pop" style="--del:${del + 1}s" cx="${X1}" cy="${b}" r="3.5" fill="${c}"/>`;
+      s += `<text class="pop ${hi ? 'hi' : 'lab'}" style="--del:${del + 1}s" x="${X1 + 12}" y="${LY.get(i) + 4}">#${RK_W[i]}</text>`; });
+    $('slope').innerHTML = s;
+    $('gslText').innerHTML = `<strong>Great Slave Lake</strong> ranks #${RK_W[gsl]} by use, but #${RK_B[gsl]} as a bridge. It is one of the interior lakes where Atlantic and Pacific scoters meet.`;
+  },
+  modules() {
+    baseMap(1000); hideDots(300); clearLabels(); camTo(CAM_FULL, 1400);
+    const sweep = n => 400 + 2200 * (n.x - NB[0]) / (NB[1] - NB[0]);
+    if (!INSTANT && !reduce) { weightNodes({ d: 500 }); edgesBy(e => .1, () => P.slate, { d: 500 }); }
+    at(300, () => {
+      nodesBy(n => rW(n.w), n => MODC[n.mod], { d: 900, delay: sweep });
+      edgesBy(e => NODES[e.si].mod === NODES[e.ti].mod ? .22 + .5 * edgeT(e.w) : .42,
+              e => NODES[e.si].mod === NODES[e.ti].mod ? mix(MODC[NODES[e.si].mod], P.midnight, .25) : P.mist,
+              { d: 900, delay: e => sweep(NODES[e.si]), w: e => NODES[e.si].mod === NODES[e.ti].mod ? 1 : .8 });
+    });
+    const cen = m => { const s = NODES.filter(n => n.mod === m); return [s.reduce((a, n) => a + n.x, 0) / s.length, s.reduce((a, n) => a + n.y, 0) / s.length]; };
+    at(3000, () => {
+      const names = { 1: ['South-west Alaska', 150, -800], 2: ['Pacific coast & interior', -1050, -1150], 3: ['Atlantic & Hudson Bay', 1250, -1650] };
+      Object.entries(names).forEach(([m, [t, dx, dy]], k) => { const [x, y] = cen(+m); label({ x: x + dx, y: y + dy, text: t, big: true, color: MODC[m], align: m === '3' ? 'right' : 'center' }, k * 250); });
+    });
+    // where the movement weight goes: within module 1, 2, 3, or between modules (edges without self-loops)
+    const part = { 1: 0, 2: 0, 3: 0, x: 0 }; let tot = 0;
+    EDGES.forEach(e => { const a = NODES[e.si].mod, b = NODES[e.ti].mod; part[a === b ? a : 'x'] += e.w; tot += e.w; });
+    const within = 1 - part.x / tot, BW = 440;
+    let s = `<text x="0" y="12">movement weight</text>`, x = 0;
+    [[1, MODC[1]], [2, MODC[2]], [3, MODC[3]], ['x', P.mist]].forEach(([k, c], q) => {
+      const w = BW * part[k] / tot, del = k === 'x' ? 3.0 : .6 + 2.2 * q / 3;   // modules fill as the colour sweep reaches them
+      s += `<rect class="grow" style="--del:${(del * AUTO_SCALE).toFixed(2)}s;--dur:.8s" x="${x.toFixed(1)}" y="22" width="${Math.max(1, w - 2).toFixed(1)}" height="12" fill="${rgba(c, k === 'x' ? .85 : 1)}"/>`;
+      x += w; });
+    s += `<text class="pop lab" style="--del:${3.2 * AUTO_SCALE}s" x="0" y="54"><tspan class="hi" style="font-size:15px">${fmt(100 * within, 1)}%</tspan> stays within its module</text>`;
+    s += `<text class="pop" style="--del:${3.4 * AUTO_SCALE}s" x="${BW}" y="54" text-anchor="end">${fmt(100 * (1 - within), 1)}% between modules</text>`;
+    $('modBar').innerHTML = s;
+    // modularity against 200 degree-preserving rewirings (extension; notebook §06: null mean 0.312, 95th pct 0.326, z = 32)
+    const NULL_MEAN = .312, NULL_P95 = .326, Q_LP = .561, Q_PAPER = .55;
+    const qx = q => 10 + 430 * (q - .25) / .37;
+    let t = `<line class="ax" x1="${qx(.25)}" y1="34" x2="${qx(.62)}" y2="34"/>`;
+    [.3, .4, .5, .6].forEach(q => t += `<line class="ax" x1="${qx(q)}" y1="31" x2="${qx(q)}" y2="37"/><text x="${qx(q)}" y="52" text-anchor="middle">${q.toFixed(1)}</text>`);
+    t += `<rect x="${qx(NULL_MEAN - .012)}" y="28" width="${qx(NULL_P95) - qx(NULL_MEAN - .012)}" height="12" fill="${rgba(P.slate, .55)}"/>`;
+    t += `<text x="${qx(NULL_MEAN - .012)}" y="18">200 rewirings</text>`;
+    t += `<circle class="pop" style="--del:${4.0 * AUTO_SCALE}s" cx="${qx(Q_PAPER)}" cy="34" r="5" fill="none" stroke="var(--mist)" stroke-width="1.4"/>`;
+    t += `<circle class="pop" style="--del:${3.7 * AUTO_SCALE}s" cx="${qx(Q_LP)}" cy="34" r="5" fill="var(--amber)"/>`;
+    t += `<text class="pop hi" style="--del:${3.7 * AUTO_SCALE}s" x="${qx(Q_LP) + 2}" y="18" text-anchor="end">Q ${Q_LP} ● · paper ${Q_PAPER} ○</text>`;
+    t += `<text x="10" y="72">Q vs 200 degree-preserving rewirings · z ≈ 32 · extension</text>`;
+    $('qStrip').innerHTML = t;
+  },
+  flyways() {
+    baseMap(800); hideDots(300); clearLabels(); camTo(CAM_FULL, 1200);
+    nodesBy(n => rW(n.w), n => MODC[n.mod], { d: 700 });
+    edgesBy(e => NODES[e.si].mod === NODES[e.ti].mod ? .1 + .25 * edgeT(e.w) : .3,
+            e => NODES[e.si].mod === NODES[e.ti].mod ? mix(MODC[NODES[e.si].mod], P.midnight, .35) : P.mist, { d: 700 });
+    gs('admin', .5, 800);
+    gs('fly', 0, 0); gs('flyA', 1, 300, 500); gs('fly', 1, 2600, 600);
+    // agreement with the flyways (adjusted Rand index; notebook §06, cell "modules vs flyways")
+    const ARI = [['Movement modules · label propagation (3)', .52, 'var(--slate)'], ['Movement modules · modularity optimum (4)', .59, 'var(--slate)'],
+                 ['Plain east / west split of the nodes', .69, 'var(--mist)']];
+    const bx = v => 10 + 360 * v;
+    let s = `<text x="10" y="12">agreement with the flyways (ARI · 0 = chance, 1 = identical)</text>`;
+    ARI.forEach(([t, v, c], q) => { const y = 26 + q * 38;
+      s += `<text class="lab" x="10" y="${y + 9}">${t}</text>`;
+      s += `<rect class="grow" style="--del:${((2.9 + .3 * q) * AUTO_SCALE).toFixed(2)}s" x="10" y="${y + 15}" width="${bx(v) - 10}" height="7" fill="${c}"/>`;
+      s += `<text class="pop" style="--del:${((3.5 + .3 * q) * AUTO_SCALE).toFixed(2)}s;fill:var(--mist)" x="${bx(v) + 8}" y="${y + 22}">${v.toFixed(2)}</text>`; });
+    $('ariBars').innerHTML = s;
+  },
+  robust() {
+    baseMap(900); hideDots(300); clearLabels(); camTo(CAM_FULL, 1200);
+    weightNodes({ d: 800 }); edgesBy(e => .12 + .4 * edgeT(e.w), edgeRamp, { d: 800 });
+    const RB = D.robust, step = 560, t0 = 1500, pc = $('pcLeft');
+    pc.textContent = '100%';
+    RB.order_dpc.forEach((id, k) => {
+      const i = IDX.get(id);
+      at(t0 + k * step, () => { setNodeCol(i, P.coral, 150); nR.set(i, nR.cur[i] + 5, 150); nRing.set(i, 1, 150);
+        pc.textContent = fmt(RB.dpc[k + 1], 0) + '%'; });
+      at(t0 + k * step + 260, () => { nR.set(i, 0, 600); nA.set(i, 0, 600); nRing.set(i, 0, 600);
+        EDGES.forEach((e, j) => { if (e.si === i || e.ti === i) eA.set(j, 0, 500); }); });
+    });
+    if (INSTANT || reduce) pc.textContent = fmt(RB.dpc[10], 0) + '%';
+    // chart: % PC remaining vs sites removed (0–10)
+    const W = 330, H = 150, x = k => 40 + k * W / 10, y = v => 14 + (100 - v) / 60 * H;
+    let s = `<line class="ax" x1="40" y1="${y(100)}" x2="${40 + W}" y2="${y(100)}"/><line class="ax" x1="40" y1="${y(50)}" x2="${40 + W}" y2="${y(50)}"/>`;
+    s += `<text x="32" y="${y(100) + 4}" text-anchor="end">100</text><text x="32" y="${y(50) + 4}" text-anchor="end">50</text>`;
+    s += `<text x="40" y="${H + 40}">0</text><text x="${40 + W}" y="${H + 40}" text-anchor="end">10 sites removed</text>`;
+    const series = [['rand', 'random (median of 100)', 'var(--slate)'], ['bet', 'by betweenness', 'var(--glacier)'], ['dpc', 'by dPC', 'var(--amber)']];
+    series.forEach(([k, name, c], q) => {
+      const v = RB[k], d = v.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p).toFixed(1)}`).join('');
+      let len = 0; for (let i = 1; i < v.length; i++) len += Math.hypot(x(i) - x(i - 1), y(v[i]) - y(v[i - 1]));
+      const del = k === 'dpc' ? t0 / 1000 : 1.4 + q * .4, dur = k === 'dpc' ? (10 * step) / 1000 : 2.2;
+      s += `<path class="draw" style="--len:${len.toFixed(0)};--del:${del}s;--dur:${dur}s" d="${d}" stroke="${c}" stroke-width="${k === 'dpc' ? 2.4 : 1.6}" fill="none" ${k === 'rand' ? 'stroke-dasharray="4 4"' : ''}/>`;
+      s += `<text class="pop" style="--del:${del + dur}s;fill:${c}" x="${x(10) + 8}" y="${y(v[10]) + 4}">${fmt(v[10], 0)}% ${name}</text>`;
+    });
+    $('rob').innerHTML = s;
+    // dashed random line must keep its dash pattern: draw it with an opacity fade instead
+    $('rob').querySelector('path[stroke-dasharray]').classList.replace('draw', 'pop');
+  },
+  score() {
+    baseMap(900); hideDots(300); clearLabels(); camTo(CAM_FULL, 1200);
+    weightNodes({ d: 900 }); edgesBy(e => .12 + .4 * edgeT(e.w), edgeRamp, { d: 900 });
+    gs('veil', .92, 900);
+    // Paper values: Lamb et al. 2024 (text, Fig. 2, Fig. 3). Replication values: data/processed/paper_vs_replication.csv.
+    // ○ = paper, ● = this replication, on the same scale in each row.
+    const CW = 360, ring = (x, y, del) => `<circle class="pop" style="--del:${del}s" cx="${x}" cy="${y}" r="5" fill="none" stroke="var(--mist)" stroke-width="1.5"/>`;
+    const dot = (x, y, del, c = 'var(--amber)') => `<circle class="pop" style="--del:${del}s" cx="${x}" cy="${y}" r="4.6" fill="${c}"/>`;
+    const axis = (y, lo, hi, fmtv, x0 = 46) => `<line class="ax" x1="${x0}" y1="${y}" x2="${CW}" y2="${y}"/><text x="${x0 - 6}" y="${y + 4}" text-anchor="end">${fmtv(lo)}</text><text x="${CW + 6}" y="${y + 4}">${fmtv(hi)}</text>`;
+    const sc = (v, lo, hi, x0 = 46) => x0 + (CW - x0) * (v - lo) / (hi - lo);
+    const head = (k, y) => `<use href="#duck-${k}" x="18" y="${y - 7}" width="16" height="14" fill="var(--mist)"/>`;
+    const duckTxt = k => duckSVG(k);
+    const rows = [
+      { t: 'Nodes used by Atlantic birds only · Pacific birds only · both coasts', st: ['Agrees · ±1 node', 'ok'],
+        v: 'paper 44 · 29 · 15<br>here&nbsp; 44 · 30 · 14',
+        g: d => { let s = ''; [['paper', [29, 15, 44]], ['here', [30, 14, 44]]].forEach(([lab, n], q) => { let x = 46; const y = 12 + q * 18;
+          s += `<text x="40" y="${y + 8}" text-anchor="end">${lab}</text>`;
+          n.forEach((c, k) => { const w = (CW - 46) * c / 88; s += `<rect class="grow" style="--del:${d + q * .3}s" x="${x}" y="${y}" width="${w - 2}" height="9" fill="var(--${['coral', 'mist', 'glacier'][k]})"/>`; x += w; }); });
+          return s; } },
+      { t: 'Modularity Q of the multispecies network', st: ['Agrees', 'ok'], v: 'paper 0.55 · here 0.561',
+        g: d => axis(24, .4, .65, v => v.toFixed(2)) + ring(sc(.55, .4, .65), 24, d) + dot(sc(.561, .4, .65), 24, d + .5) },
+      { t: 'Modularity Q of each species’ network', st: ['Agrees', 'ok'],
+        v: `${duckTxt(0)}0.51 · 0.497<br>${duckTxt(1)}0.49 · 0.489<br>${duckTxt(2)}0.53 · 0.541`,
+        g: d => [[.51, .497], [.49, .489], [.53, .541]].map(([p, r], k) => { const y = 9 + k * 21;
+          return head(k, y) + `<line class="ax" x1="46" y1="${y}" x2="${CW}" y2="${y}"/>` + ring(sc(p, .4, .65), y, d + k * .15) + dot(sc(r, .4, .65), y, d + .5 + k * .15); }).join('')
+          },
+      { t: 'East–west boundary between species modules', st: ['Agrees', 'ok'],
+        v: `${duckTxt(1)}≈106°W · 105°W<br>${duckTxt(2)}≈113°W · 113°W`,
+        g: d => [[106, 105, 1], [113, 113, 2]].map(([p, r, k], q) => { const y = 19 + q * 21, f = v => sc(-v, -118, -100);
+          return head(k, y) + `<line class="ax" x1="46" y1="${y}" x2="${CW}" y2="${y}"/>` + ring(f(p), y, d + q * .15) + dot(f(r), y, d + .5 + q * .15); }).join('')
+          + `<text x="46" y="57">118°W</text><text x="${CW}" y="57" text-anchor="end">100°W</text>` },
+      { t: 'Top connectivity site, and the scale of dPC and betweenness', st: ['Pattern agrees · scale differs', 'approx'],
+        v: 'top site SW Alaska · Bristol Bay<br>max dPC ≈10–12.5 · 16.1<br>max betweenness ≈1600+ · 1400',
+        g: d => { const y1 = 14, y2 = 40, f1 = v => sc(v, 0, 20), f2 = v => sc(v, 0, 2000);
+          return `<text x="40" y="${y1 + 4}" text-anchor="end">dPC</text><line class="ax" x1="46" y1="${y1}" x2="${CW}" y2="${y1}"/>`
+            + `<rect class="pop" style="--del:${d}s" x="${f1(10)}" y="${y1 - 5}" width="${f1(12.5) - f1(10)}" height="10" rx="5" fill="none" stroke="var(--mist)" stroke-width="1.5"/>`
+            + dot(f1(16.1), y1, d + .5) + `<text x="${CW + 6}" y="${y1 + 4}">20</text>`
+            + `<text x="40" y="${y2 + 4}" text-anchor="end">betw.</text><line class="ax" x1="46" y1="${y2}" x2="${CW}" y2="${y2}"/>`
+            + ring(f2(1600), y2, d + .15) + dot(f2(1400), y2, d + .65) + `<text x="${CW + 6}" y="${y2 + 4}">2000</text>`; } },
+      { t: 'Number of modules in the multispecies network', st: ['Differs', 'part'],
+        v: 'paper 4 (1 east, 3 west) · here 3<br>Q-optimum gives 4, but splits the east',
+        g: d => { const f = v => sc(v, 1, 6), y = 24; let s = `<line class="ax" x1="46" y1="${y}" x2="${CW}" y2="${y}"/>`;
+          [1, 2, 3, 4, 5, 6].forEach(v => s += `<line class="ax" x1="${f(v)}" y1="${y - 3}" x2="${f(v)}" y2="${y + 3}"/><text x="${f(v)}" y="${y + 20}" text-anchor="middle">${v}</text>`);
+          return s + ring(f(4), y, d) + dot(f(3), y, d + .5, 'var(--coral)'); } },
+    ];
+    const del0 = 1.4;
+    $('checkRows').innerHTML = `<div class="hd pop" style="--del:${del0 - .3}s"><span>Result</span><span><span class="k">○ paper &nbsp; ● this replication</span></span><span style="padding-left:24px">Paper · here</span><span>Verdict</span></div>`
+      + rows.map((r, q) => { const d = +((del0 + q * .45) * AUTO_SCALE).toFixed(2);
+        return `<div class="r pop" style="--del:${d}s"><div>${r.t}</div><div><svg width="400" height="60" style="overflow:visible;display:block">${r.g(d + .2)}</svg></div>
+                <div class="v">${r.v}</div><div class="s ${r.st[1]}">${r.st[0]}</div></div>`; }).join('');
+  },
+  finale() {
+    baseMap(1200); hideDots(300); clearLabels();
+    camTo(CAM_FULL, 2000);
+    const pc = n => n.nimp >= 2 ? P.amber : n.nimp === 1 ? P.glacier : P.slate;
+    nodesBy(n => n.nimp >= 2 ? rW(n.w) : n.nimp === 1 ? .8 * rW(n.w) : Math.min(6, .6 * rW(n.w)), pc,
+            { d: 1100, a: n => n.nimp ? 1 : .55, delay: n => n.nimp >= 2 ? 1500 : n.nimp === 1 ? 2500 : 600, ring: () => 0 });
+    edgesBy(e => .05 + .16 * edgeT(e.w), () => P.slate, { d: 1200 });
+    at(3500, () => NODES.forEach((n, i) => { if (n.use === 'both') nRing.set(i, .95, 800, Math.random() * 500); }));
+    at(4400, () => { const seen = new Set(); NODES.map((n, i) => i).filter(i => NODES[i].nimp === 3).sort((a, b) => NODES[b].w - NODES[a].w).forEach(i => {
+        const n = NODES[i]; if (seen.has(n.place)) return; seen.add(n.place);
+        label({ node: i, dx: n.x > 0 ? -40 : 74, dy: n.x > 0 ? 84 : 46, text: n.place, sub: 'important for all three species', align: n.x > 0 ? 'right' : 'left',
+                ducks: [0, 1, 2].filter(k => n.imp[k]) }, 0); });
+      const gsl = byPlace('Great Slave Lake'), g = NODES[gsl];
+      label({ node: gsl, dx: 40, dy: -78, text: 'Great Slave Lake', sub: 'interior overlap zone', ducks: [0, 1, 2].filter(k => g.imp[k]) }, 300); });
+  },
+  thanks() {
+    // the closing scene returns to the opening's ocean: waterlines and graticule, with the whole network now faintly linking the coasts
+    baseMap(2200, { grat: .75 }); hideDots(600); clearLabels(); gs('veil', 0, 800);
+    camTo(fit(...NB, MAP_RECT, 40), 3200);
+    nodesBy(n => 1.4 + .32 * Math.sqrt(n.w), () => P.mist, { d: 1800, a: .55, ring: () => 0 });
+    edgesBy(e => .04 + .17 * edgeT(e.w), e => mix(P.ocean, P.glacier, edgeT(e.w)), { d: 2400, delay: e => 300 + 900 * (1 - edgeT(e.w)) });
+  },
+};
+// fraction of the eased track progress at which stop s is reached (inverse of EASE on [0,1])
+function stopTime(f) { let lo = 0, hi = 1; for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (EASE(m) < f) lo = m; else hi = m; } return (lo + hi) / 2; }
+
+// ---------- deck: one click per slide; a slide's sequence starts by itself
+const slides = [...stage.querySelectorAll('.slide')];
+let cur = -1;
+const chapters = slides.map(s => s.dataset.chapter);
+$('bar').innerHTML = slides.map((s, i) => (i && chapters[i] !== chapters[i - 1] ? '<i class="gap"></i>' : '') + '<i></i>').join('');
+const ticks = [...$('bar').querySelectorAll('i:not(.gap)')];
+$('spLegend').innerHTML = SPN.map((n, k) => `<span><i style="background:${rgba(SPC[k], 1)}"></i>${n} · ${D.meta.birds_sp[['BLSC', 'SUSC', 'WWSC'][k]]}</span>`).join('');
+$('nBirds').textContent = D.meta.n_birds;
+
+function show(i, settled = false) {
+  i = Math.max(0, Math.min(slides.length - 1, i)); if (i === cur) return;
+  timers.forEach(clearTimeout); timers = [];
+  cur = i; const s = slides[i];
+  slides.forEach((x, j) => { x.classList.toggle('on', j === i); if (j !== i) x.classList.remove('play', 'instant'); });
+  s.querySelectorAll('[data-in]').forEach(el => el.style.transitionDelay = settled ? '0ms' : (+el.dataset.in * AUTO_SCALE) + 'ms');
+  s.classList.toggle('instant', settled || reduce); s.classList.remove('play');
+  INSTANT = settled || reduce;
+  SCENES[s.dataset.scene]?.();             // builds the slide's SVG charts too, before the reveal starts
+  void s.offsetWidth; s.classList.add('play');
+  s.querySelectorAll('[data-count]').forEach(el => { if (el.id === 'nRes') return;   // slide 3 drives its own counter
+    countTo(el, +el.dataset.count, { dur: +(el.dataset.dur || 1200), delay: +(el.dataset.delay || 0), suffix: el.dataset.suffix || '' }); });
+  INSTANT = false;
+  ticks.forEach((t, j) => { t.className = j < i ? 'past' : j === i ? 'cur' : ''; });
+  $('chapter').textContent = chapters[i]; $('count').textContent = `${String(i + 1).padStart(2, '0')} / ${slides.length}`;
+  $('srcline').textContent = s.dataset.src || '';
+  history.replaceState(null, '', '#' + (i + 1));
+  wake();
+}
+const step = dir => show(cur + dir, dir < 0);   // back: the previous slide appears already settled
+
+function fullscreen() { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.().catch(() => {}); }
+addEventListener('keydown', e => {
+  if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); step(1); }
+  else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); step(-1); }
+  else if (e.key === 'Home') show(0); else if (e.key === 'End') show(slides.length - 1, true);
+  else if (e.key === 'f' || e.key === 'F') fullscreen();
+});
+stage.addEventListener('click', e => step(e.clientX < innerWidth * .25 ? -1 : 1));   // left quarter = back
+addEventListener('resize', fitStage);
+fitStage();
+document.fonts.ready.then(wake);
+const start = Math.max(1, Math.min(slides.length, parseInt(location.hash.slice(1)) || 1)) - 1;
+show(start, start > 0);
+$('deck').focus();
+</script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+/* Theme "sketch": hand-lettered headings, paper and ink, red and blue pens. Copy over ../theme.css to use. */
+@import url('https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&family=Inter:wght@300;400;600;700&display=swap');
+:root {
+  --head: Kalam, Georgia, cursive;
+  --body: Inter, Arial, sans-serif;
+  --ink: #1F1D1A; --sub: #4A4742; --mute: #8C8981;
+  --paper: #F7F5EF; --panel: #FBFAF6; --card: #FFFDF8;
+  --line: #D6D1C4; --rule: rgba(31,29,26,.1);
+  --accent: #C92A2A; --on-accent: #FFFFFF;
+  --accent2: #1864AB;
+  --hatch: #F08C00;
+  --k-ok: #E3F4E1; --k-warn: #FFF4C2; --k-info: #E7F1FB; --k-hi: #FFF0DB; --k-deny: #F5ECEA;
+  --s0: #CFC8B8; --s1: #4F86C6; --s2: #E8590C;
+  --slide: #F7F5EF; --mist: #ECE8DD;
+  --dark: #1F1D1A; --dark-fg: #F7F5EF;
+  --end: #F7F5EF;
+  --head-weight: 700; --head-track: 0px;
+}

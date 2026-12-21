@@ -1,0 +1,17 @@
+Result,Paper,This replication,Status
+Nodes in multispecies network,88,88,Reproduced
+Nodes east-only / west-only / both,44 / 29 / 15,44 / 30 / 14,Reproduced (±1 node)
+BLSC east and west do not overlap,no shared nodes,0 shared nodes,Reproduced
+"WWSC broad overlap, SUSC few nodes",qualitative,"WWSC 10, SUSC 5 shared nodes",Reproduced
+In-degree range (Fig. 2a),≈ 0–50+,0–50.6,Reproduced
+Out-degree range (Fig. 2b),≈ 0–60+,0–62.4,Reproduced
+Betweenness range (Fig. 2c),≈ 0–1600+,0–1400,"Approximate (pattern ✔, max ≈ 13% lower)"
+dPC range / top node (Fig. 2d),≈ 0–10+; SW Alaska,0–16.1; Bristol Bay,"Approximate (top node ✔, max ≈ 1.3–1.6× higher)"
+Multispecies modules,"4 (1 east, 3 west)","3 (label prop.); 4 (Q-optimum: 2 east, 2 west)",Partly reproduced
+Multispecies modularity,0.55,0.561 (label prop.); 0.566 (optimum),Reproduced (±0.02)
+SUSC modules / modularity,2 / 0.49,2 / 0.489,Reproduced
+BLSC modules / modularity,2 isolated / 0.51,2 isolated / 0.497,Reproduced
+WWSC modules / modularity,3 / 0.53,3 / 0.541,Reproduced
+E–W boundary SUSC / BLSC & WWSC,≈106°W / ≈113°W,105°W / 113°W (WWSC); BLSC disjoint,Reproduced
+Rank CV across weightings,"mean 0.27, range 0.00–1.64","mean 0.29, range 0.00–1.75",Reproduced (approx.)
+Modules do not follow flyways,qualitative,eastern module spans 3 flyways (§06),Reproduced

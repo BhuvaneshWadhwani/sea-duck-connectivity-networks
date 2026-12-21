@@ -1,0 +1,26 @@
+# Core data handling
+pandas>=2.2
+numpy>=1.26
+scipy>=1.12
+
+# Network analysis (python-igraph shares the C core used by R igraph in the original study)
+igraph>=0.11
+
+# Statistics (mixed models for the weighting-sensitivity analysis)
+statsmodels>=0.14
+
+# Spatial
+geopandas>=1.0
+shapely>=2.0
+pyproj>=3.6
+pyogrio>=0.7
+
+# Visualisation
+matplotlib>=3.8
+seaborn>=0.13
+plotly>=5.20
+
+# Notebook execution
+jupyter
+nbconvert>=7
+ipykernel

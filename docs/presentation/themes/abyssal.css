@@ -1,0 +1,23 @@
+/* Theme "abyssal": oceanographic night chart. The deck's own theme; copied to ../theme.css. Fonts are local (fonts/). */
+@import url('../fonts/fonts.css');
+:root {
+  /* ABYSSAL palette */
+  --midnight:#071522; --abyss:#102B3A; --ocean:#247C89; --glacier:#64C7C2;
+  --amber:#E5B66B; --mist:#DCE8E8; --slate:#8199A5; --coral:#D77C65;
+
+  --head: "Source Serif 4", Georgia, "Times New Roman", serif;   /* headings */
+  --body: "IBM Plex Sans", "Segoe UI", Arial, sans-serif;       /* text */
+  --mono: "IBM Plex Mono", Consolas, monospace;                 /* data labels, kickers */
+  --ink: var(--mist); --sub: #A9BCC4; --mute: var(--slate);     /* text: main, secondary, faint */
+  --paper: var(--midnight); --panel: var(--abyss); --card: var(--abyss);
+  --line: #1D3D4E; --rule: rgba(220,232,232,.12);
+  --accent: var(--amber); --on-accent: var(--midnight);
+  --accent2: var(--glacier);
+  --hatch: var(--amber);
+  --k-ok: #12352F; --k-warn: #3A3220; --k-info: #12304A; --k-hi: #3A2A1E; --k-deny: #2A2228;
+  --s0: var(--glacier); --s1: var(--coral); --s2: var(--amber);
+  --slide: transparent; --mist-bg: #03090F;
+  --dark: var(--midnight); --dark-fg: var(--mist);
+  --end: var(--midnight);
+  --head-weight: 400; --head-track: -0.4px;
+}

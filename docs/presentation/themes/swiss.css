@@ -1,0 +1,18 @@
+/* Theme "swiss": Alpine Descent's look. Sans-serif, black ink, one red. Copy over ../theme.css to use. */
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@500..800&family=Inter:wght@300;400;600;700&display=swap');
+:root {
+  --head: Archivo, "Helvetica Neue", Arial, sans-serif;   /* headings */
+  --body: Inter, "Helvetica Neue", Arial, sans-serif;     /* text */
+  --ink: #1A1A1A; --sub: #4A4A48; --mute: #8C8981;        /* text: main, secondary, faint */
+  --paper: #F7F6F3; --panel: #FBFAF8; --card: #EFEDE8;    /* story page, its side panel, its boxes */
+  --line: #D6D3CC; --rule: rgba(26,26,26,.1);             /* grid lines, hairlines */
+  --accent: #EB3C24; --on-accent: #FFFFFF;                /* "this step" / brand colour, text on it */
+  --accent2: #0284C7;                                     /* second colour: data flow, notes */
+  --hatch: #EB3C24;                                       /* hatching on highlighted (kind: 'hi') boxes */
+  --k-ok: #E6F2E4; --k-warn: #FFF3C4; --k-info: #E4EFF8; --k-hi: #FBE3DE; --k-deny: #EEEAE6;   /* box fills by kind */
+  --s0: #CFC8B8; --s1: #8C8981; --s2: #EB3C24;            /* bar-chart series */
+  --slide: #FFFFFF; --mist: #F2F2F2;                      /* plain slide, backdrop around the 16:9 stage */
+  --dark: #000000; --dark-fg: #FFFFFF;                    /* title and statement slides */
+  --end: #F4F4F6;                                         /* behind the live app while it loads */
+  --head-weight: 800; --head-track: -1.2px;               /* heading weight and letter-spacing */
+}

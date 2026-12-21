@@ -1,0 +1,18 @@
+/* Theme "dark": near-black stage, one neon accent, geometric headings. Copy over ../theme.css to use. */
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@300;400;600;700&display=swap');
+:root {
+  --head: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --body: Inter, "Helvetica Neue", Arial, sans-serif;
+  --ink: #EEF0F4; --sub: #AEB4C0; --mute: #6E7584;
+  --paper: #0E1014; --panel: #13161C; --card: #1A1E26;
+  --line: #2A2F3A; --rule: rgba(255,255,255,.09);
+  --accent: #B6F35B; --on-accent: #0E1014;
+  --accent2: #6EC8FF;
+  --hatch: #B6F35B;
+  --k-ok: #17281C; --k-warn: #2B2714; --k-info: #142433; --k-hi: #22301A; --k-deny: #2A1A1D;
+  --s0: #3A404C; --s1: #6EC8FF; --s2: #B6F35B;
+  --slide: #0E1014; --mist: #050608;
+  --dark: #000000; --dark-fg: #EEF0F4;
+  --end: #0E1014;
+  --head-weight: 700; --head-track: -1px;
+}
